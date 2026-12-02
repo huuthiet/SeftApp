@@ -1,0 +1,224 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/models.dart';
+import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
+import '../utils/format.dart';
+import 'primitives.dart';
+
+/// Figma component "TaskRow". Handles measured tasks (x/y with −/+) too.
+class TaskTile extends StatelessWidget {
+  const TaskTile({super.key, required this.task, this.onToggle, this.onStep, this.onTap});
+
+  final Task task;
+  final VoidCallback? onToggle;
+  final void Function(int delta)? onStep;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final now = DateTime.now();
+    final overdue = task.isOverdue(now);
+    final metaColor = overdue ? c.danger : c.textMuted;
+    final m = task.measure;
+
+    final priorityColor = switch (task.priority) {
+      Priority.p1 => c.danger,
+      Priority.p2 => c.warning,
+      Priority.p3 => c.primary,
+      Priority.none => null,
+    };
+
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
+      onTap: onTap,
+      child: Column(
+        children: [
+          Row(
+            children: [
+              AppCheckbox(value: task.done, onChanged: onToggle == null ? null : (_) => onToggle!()),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      task.title,
+                      style: AppText.bodyMedium.copyWith(
+                        color: task.done ? c.textMuted : c.text,
+                        decoration: task.done ? TextDecoration.lineThrough : null,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Icon(task.recurring ? Icons.repeat_rounded : Icons.schedule_rounded, size: 14, color: metaColor),
+                        Text(_meta(now), style: AppText.caption.copyWith(color: metaColor)),
+                        for (final t in task.tags) TagChip('#$t'),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (m != null && onStep != null && !task.done)
+                _Stepper(onStep: onStep!)
+              else if (priorityColor != null && !task.done)
+                Container(width: 8, height: 8, decoration: BoxDecoration(color: priorityColor, shape: BoxShape.circle)),
+            ],
+          ),
+          if (m != null && !task.done) ...[
+            const SizedBox(height: 10),
+            Padding(padding: const EdgeInsets.only(left: 4), child: AppProgressBar(value: m.progress)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _meta(DateTime now) {
+    if (task.done) return task.due != null && task.hasTime ? 'Đã xong · ${formatTime(task.due!)}' : 'Đã xong';
+    final parts = <String>[];
+    final due = task.due;
+    if (task.recurring) parts.add('Hằng ngày');
+    if (due != null) {
+      final today = DateTime(now.year, now.month, now.day);
+      final d = DateTime(due.year, due.month, due.day);
+      final diff = d.difference(today).inDays;
+      if (diff < 0) {
+        parts.add(diff == -1 ? 'Quá hạn 1 ngày' : 'Quá hạn ${-diff} ngày');
+      } else if (task.hasTime) {
+        parts.add(formatTime(due));
+      } else if (diff == 1) {
+        parts.add('Ngày mai');
+      } else if (diff > 1) {
+        parts.add('${due.day}/${due.month}');
+      }
+    }
+    if (task.postponedCount >= 2) parts.add('đã dời ${task.postponedCount} lần');
+    final m = task.measure;
+    if (m != null) parts.add('${m.current}/${m.target} ${m.unit}');
+    return parts.isEmpty ? 'Bất kỳ lúc nào' : parts.join(' · ');
+  }
+}
+
+class _Stepper extends StatelessWidget {
+  const _Stepper({required this.onStep});
+  final void Function(int) onStep;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    Widget btn(String s, int d, Color color) => InkWell(
+          onTap: () => onStep(d),
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox(width: 34, height: 32, child: Center(child: Text(s, style: AppText.headline.copyWith(color: color)))),
+        );
+    return Container(
+      decoration: BoxDecoration(color: c.surface2, borderRadius: BorderRadius.circular(10)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [btn('−', -1, c.text), btn('+', 1, c.primary)]),
+    );
+  }
+}
+
+/// Figma component "HabitRow" (compact, used on Today).
+class HabitTile extends StatelessWidget {
+  const HabitTile({super.key, required this.habit, this.onToggle});
+  final Habit habit;
+  final VoidCallback? onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          IconBadge(icon: habit.icon, color: c.primary, background: c.primarySoft, circle: true),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(habit.name, style: AppText.bodyMedium.copyWith(color: c.text)),
+                const SizedBox(height: 2),
+                Row(children: [
+                  Icon(Icons.local_fire_department_outlined, size: 14, color: c.warning),
+                  const SizedBox(width: 4),
+                  Flexible(child: Text(habitSubtitle(habit), style: AppText.caption.copyWith(color: c.textMuted))),
+                ]),
+              ],
+            ),
+          ),
+          HabitCheckButton(done: habit.doneToday, onTap: onToggle),
+        ],
+      ),
+    );
+  }
+}
+
+String habitSubtitle(Habit h) {
+  final parts = ['${h.streak} ngày'];
+  if (h.unit.isNotEmpty) parts.add('${h.value}/${h.target} ${h.unit}');
+  if (h.skipNote != null) parts.add(h.skipNote!);
+  return parts.join(' · ');
+}
+
+class HabitCheckButton extends StatelessWidget {
+  const HabitCheckButton({super.key, required this.done, this.onTap});
+  final bool done;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: done ? c.success : Colors.transparent,
+          border: done ? null : Border.all(color: c.border, width: 2),
+        ),
+        child: Icon(done ? Icons.check_rounded : Icons.add_rounded, size: done ? 20 : 18, color: done ? c.onPrimary : c.textMuted),
+      ),
+    );
+  }
+}
+
+/// Figma component "TxRow".
+class TxTile extends StatelessWidget {
+  const TxTile({super.key, required this.txn});
+  final Txn txn;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final income = txn.isIncome;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          IconBadge(icon: txn.icon, color: income ? c.success : c.warning, background: income ? c.successSoft : c.warningSoft),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(txn.name, style: AppText.bodyMedium.copyWith(color: c.text)),
+                Text('${txn.account} · ${formatTime(txn.at)}', style: AppText.caption.copyWith(color: c.textMuted)),
+              ],
+            ),
+          ),
+          Text(formatVnd(txn.amount, signed: true), style: AppText.bodyMedium.copyWith(color: income ? c.success : c.text)),
+        ],
+      ),
+    );
+  }
+}
