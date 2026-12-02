@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/utils/dates.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/primitives.dart';
 import '../../core/widgets/rows.dart';
+import '../../data/habit_stats.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 
@@ -16,9 +18,12 @@ class HabitsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
-    final habits = ref.watch(habitsProvider);
+    final habits = ref.watch(habitsProvider).value ?? const <Habit>[];
+    final repo = ref.read(habitRepositoryProvider);
     final doneToday = habits.where((h) => h.doneToday).length;
-    final best = habits.fold<int>(0, (m, h) => h.streak > m ? h.streak : m);
+    final best = habits.fold<int>(0, (m, h) => h.bestStreak > m ? h.bestStreak : m);
+    // Heatmap shows the habit with the longest current streak.
+    final featured = habits.isEmpty ? null : habits.reduce((a, b) => b.streak > a.streak ? b : a);
     final cells = habits.expand((h) => h.week).where((d) => d == HabitDay.done || d == HabitDay.missed || d == HabitDay.skipped);
     final weekRate = cells.isEmpty ? 0 : (cells.where((d) => d != HabitDay.missed).length / cells.length * 100).round();
 
@@ -41,7 +46,7 @@ class HabitsScreen extends ConsumerWidget {
           ]),
           const SizedBox(height: 18),
           for (final h in habits) ...[
-            _HabitCard(habit: h, onToggle: () => ref.read(habitsProvider.notifier).toggleToday(h.id)),
+            _HabitCard(habit: h, onToggle: () => repo.toggle(h.id)),
             const SizedBox(height: 12),
           ],
           Wrap(spacing: 14, children: [
@@ -49,8 +54,10 @@ class HabitsScreen extends ConsumerWidget {
             _Legend(color: c.surface2, label: 'Bỏ qua (giữ chuỗi)'),
             _Legend(color: c.dangerSoft, label: 'Lỡ'),
           ]),
-          const SizedBox(height: 18),
-          const _Heatmap(),
+          if (featured != null) ...[
+            const SizedBox(height: 18),
+            _Heatmap(habit: featured),
+          ],
         ],
       ),
     );
@@ -161,17 +168,29 @@ class _Legend extends StatelessWidget {
       ]);
 }
 
-/// 16-week heatmap (sample data until history is persisted).
+/// 16-week heatmap of one habit, from its real logs.
 class _Heatmap extends StatelessWidget {
-  const _Heatmap();
+  const _Heatmap({required this.habit});
+  final Habit habit;
+
+  static const weeks = 16;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    var seed = 7;
-    double rnd() {
-      seed = (seed * 9301 + 49297) % 233280;
-      return seed / 233280;
+    final now = DateTime.now();
+    final t = dayOf(now);
+    final firstMonday = addDays(startOfWeek(now), -7 * (weeks - 1));
+    final rate = (HabitStats.rate(habit.logs, habit.target, habit.createdAt, now, days: weeks * 7) * 100).round();
+    final total = habit.logs.values.where((e) => !e.skipped && e.value >= habit.target).length;
+
+    Color cell(DateTime d) {
+      if (d.isAfter(t) || d.isBefore(dayOf(habit.createdAt))) return Colors.transparent;
+      final e = habit.logs[d];
+      if (e == null) return c.surface2;
+      if (e.skipped) return c.border;
+      final ratio = (e.value / habit.target).clamp(0.0, 1.0);
+      return c.success.withValues(alpha: ratio >= 1 ? 1 : 0.25 + ratio * 0.45);
     }
 
     return AppCard(
@@ -179,12 +198,12 @@ class _Heatmap extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Text('Tập thể dục · 16 tuần', style: AppText.headline.copyWith(color: c.text))),
-          Text('Tỷ lệ 78%', style: AppText.label.copyWith(color: c.success)),
+          Expanded(child: Text('${habit.name} · $weeks tuần', style: AppText.headline.copyWith(color: c.text))),
+          Text('Tỷ lệ $rate%', style: AppText.label.copyWith(color: c.success)),
         ]),
         const SizedBox(height: 12),
         LayoutBuilder(builder: (context, box) {
-          const weeks = 16, gap = 4.0;
+          const gap = 4.0;
           final size = (box.maxWidth - gap * (weeks - 1)) / weeks;
           return Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -193,15 +212,15 @@ class _Heatmap extends StatelessWidget {
                 Column(children: [
                   for (var d = 0; d < 7; d++)
                     Builder(builder: (_) {
-                      final x = rnd();
-                      final level = x < 0.15 ? 0 : x < 0.4 ? 1 : x < 0.7 ? 2 : 3;
+                      final day = addDays(firstMonday, w * 7 + d);
+                      final color = cell(day);
                       return Container(
                         width: size,
                         height: size,
                         margin: const EdgeInsets.only(bottom: gap),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(4),
-                          color: level == 0 ? c.surface2 : c.success.withValues(alpha: [0.0, 0.35, 0.65, 1.0][level]),
+                          color: color,
                         ),
                       );
                     }),
@@ -211,7 +230,7 @@ class _Heatmap extends StatelessWidget {
         }),
         const SizedBox(height: 8),
         Row(children: [
-          for (final (v, l) in [('21', 'Chuỗi hiện tại'), ('34', 'Dài nhất'), ('87', 'Tổng buổi')]) ...[
+          for (final (v, l) in [('${habit.streak}', 'Chuỗi hiện tại'), ('${habit.bestStreak}', 'Dài nhất'), ('$total', 'Tổng lần')]) ...[
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(v, style: AppText.headline.copyWith(color: c.text)),
               Text(l, style: AppText.caption.copyWith(color: c.textMuted)),

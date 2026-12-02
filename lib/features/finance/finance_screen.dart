@@ -6,7 +6,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/primitives.dart';
 import '../../core/widgets/rows.dart';
-import '../../data/mock_data.dart';
+import '../../data/models.dart';
 import '../../data/providers.dart';
 
 /// Figma screen "05 · Tài chính".
@@ -16,12 +16,16 @@ class FinanceScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
-    final txns = ref.watch(txnsProvider);
+    final txns = ref.watch(recentTxnsProvider).value ?? const <Txn>[];
+    final accounts = ref.watch(accountsProvider).value ?? const <Account>[];
+    final budgets = ref.watch(budgetsProvider).value ?? const <Budget>[];
+    final bills = ref.watch(billsProvider).value ?? const <Bill>[];
+    final summary = ref.watch(monthSummaryProvider).value ?? const MonthSummary(income: 0, expense: 0);
+    final repo = ref.read(financeRepositoryProvider);
     final now = DateTime.now();
-    final monthTx = txns.where((t) => t.at.year == now.year && t.at.month == now.month);
-    final income = monthTx.where((t) => t.isIncome).fold<int>(0, (s, t) => s + t.amount);
-    final expense = monthTx.where((t) => !t.isIncome).fold<int>(0, (s, t) => s + t.amount);
-    final total = MockData.accounts.fold<int>(0, (s, a) => s + a.balance);
+    final income = summary.income;
+    final expense = summary.expense;
+    final total = accounts.fold<int>(0, (s, a) => s + a.balance);
     // Balance card is "inverted" in light mode (dark card), but stays a raised surface in dark mode.
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = isDark ? c.surface2 : c.text;
@@ -63,7 +67,7 @@ class FinanceScreen extends ConsumerWidget {
               ]),
               const SizedBox(height: 16),
               Row(children: [
-                for (final (i, a) in MockData.accounts.indexed) ...[
+                for (final (i, a) in accounts.indexed) ...[
                   if (i > 0) const SizedBox(width: 6),
                   Expanded(
                     child: Container(
@@ -83,10 +87,11 @@ class FinanceScreen extends ConsumerWidget {
             ]),
           ),
           const SizedBox(height: 20),
+          if (budgets.isNotEmpty) ...[
           const SectionHeader(title: 'Ngân sách', action: 'Chỉnh sửa'),
           AppCard(
             child: Column(children: [
-              for (final (i, b) in MockData.budgets.indexed) ...[
+              for (final (i, b) in budgets.indexed) ...[
                 if (i > 0) const SizedBox(height: 14),
                 Builder(builder: (_) {
                   final over = b.ratio >= 1;
@@ -118,10 +123,12 @@ class FinanceScreen extends ConsumerWidget {
             ]),
           ),
           const SizedBox(height: 20),
+          ],
+          if (bills.isNotEmpty) ...[
           const SectionHeader(title: 'Sắp đến hạn', action: 'Định kỳ'),
           AppCard(
             child: Column(children: [
-              for (final (i, b) in MockData.bills().indexed) ...[
+              for (final (i, b) in bills.indexed) ...[
                 if (i > 0) const SizedBox(height: 14),
                 Builder(builder: (_) {
                   final days = b.due.difference(DateTime(now.year, now.month, now.day)).inDays;
@@ -138,7 +145,8 @@ class FinanceScreen extends ConsumerWidget {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(b.name, style: AppText.bodyMedium.copyWith(color: c.text)),
                         Text(
-                          '${days == 1 ? 'Ngày mai · ' : ''}${b.due.day}/${b.due.month}${b.autoRenew ? ' · tự động gia hạn' : ''}',
+                          '${switch (days) { < 0 => 'Quá hạn · ', 0 => 'Hôm nay · ', 1 => 'Ngày mai · ', _ => '' }}'
+                          '${b.due.day}/${b.due.month}${b.autoRenew ? ' · tự động gia hạn' : ''}',
                           style: AppText.caption.copyWith(color: soon ? c.warning : c.textMuted),
                         ),
                       ]),
@@ -146,7 +154,13 @@ class FinanceScreen extends ConsumerWidget {
                     Text(formatVnd(b.amount), style: AppText.bodyMedium.copyWith(color: c.text)),
                     const SizedBox(width: 8),
                     OutlinedButton(
-                      onPressed: () {},
+                      onPressed: () async {
+                        await repo.payBill(b.id);
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Đã ghi chi ${formatVnd(b.amount)} cho "${b.name}"')),
+                        );
+                      },
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(0, 32),
                         padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -162,10 +176,16 @@ class FinanceScreen extends ConsumerWidget {
             ]),
           ),
           const SizedBox(height: 20),
+          ],
           const SectionHeader(title: 'Giao dịch gần đây', action: 'Xem tất cả'),
           AppCard(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Column(children: [for (final t in txns.take(6)) TxTile(txn: t)]),
+            child: txns.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Center(child: Text('Chưa có giao dịch nào', style: AppText.body.copyWith(color: c.textMuted))),
+                  )
+                : Column(children: [for (final t in txns.take(8)) TxTile(txn: t)]),
           ),
         ],
       ),
@@ -173,6 +193,7 @@ class FinanceScreen extends ConsumerWidget {
   }
 
   static String _compact(int v) {
+    if (v < 0) return '−${_compact(-v)}';
     if (v >= 1000000) {
       final m = v / 1000000;
       return '${m == m.roundToDouble() ? m.toStringAsFixed(0) : m.toStringAsFixed(1).replaceAll('.', ',')}tr';

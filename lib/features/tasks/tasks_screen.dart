@@ -24,7 +24,8 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final tasks = ref.watch(tasksProvider);
+    final tasks = ref.watch(tasksProvider).value ?? const <Task>[];
+    final repo = ref.read(taskRepositoryProvider);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     DateTime? day(Task t) => t.due == null ? null : DateTime(t.due!.year, t.due!.month, t.due!.day);
@@ -93,8 +94,8 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                 task: t,
                 child: TaskTile(
                   task: t,
-                  onToggle: () => ref.read(tasksProvider.notifier).toggle(t.id),
-                  onStep: (d) => ref.read(tasksProvider.notifier).step(t.id, d),
+                  onToggle: () => repo.toggleDone(t.id),
+                  onStep: (d) => repo.step(t.id, d),
                 ),
               ),
               const SizedBox(height: 8),
@@ -152,7 +153,8 @@ class _SwipeToSnooze extends ConsumerWidget {
       key: ValueKey('snooze-${task.id}-${task.due}'),
       direction: DismissDirection.endToStart,
       confirmDismiss: (_) async {
-        ref.read(tasksProvider.notifier).snooze(task.id, const Duration(days: 1));
+        await ref.read(taskRepositoryProvider).snooze(task.id);
+        if (!context.mounted) return false;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã hoãn "${task.title}" sang mai')));
         return false;
       },

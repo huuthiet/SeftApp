@@ -40,40 +40,39 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
 
   void _onChanged(String v) => setState(() => _parsed = _parser.parse(v));
 
-  void _save() {
+  Future<void> _save() async {
     final p = _parsed;
-    final now = DateTime.now();
-    final id = now.microsecondsSinceEpoch.toString();
+    final messenger = ScaffoldMessenger.of(context);
+    String? message;
     switch (p) {
       case TaskInput():
-        ref.read(tasksProvider.notifier).add(Task(
-              id: id,
+        await ref.read(taskRepositoryProvider).add(
               title: p.title,
               due: p.due,
               hasTime: p.hasTime,
               tags: p.tags,
-              priority: switch (p.priority) { 1 => Priority.p1, 2 => Priority.p2, 3 => Priority.p3, _ => Priority.none },
-            ));
+              priority: priorityFromInt(p.priority),
+            );
       case TxnInput():
-        ref.read(txnsProvider.notifier).add(Txn(
-              id: id,
-              name: p.note.isEmpty ? (p.amount > 0 ? 'Thu nhập' : 'Chi tiêu') : p.note,
-              amount: p.amount,
-              account: 'Tiền mặt',
-              at: now,
-              icon: p.amount > 0 ? Icons.savings_outlined : Icons.receipt_long_outlined,
-            ));
+        await ref.read(financeRepositoryProvider).addTxn(amount: p.amount, note: p.note);
       case HabitCheckInput():
-        final habits = ref.read(habitsProvider);
-        final match = habits.where((h) => h.name.toLowerCase().contains(p.name.toLowerCase())).firstOrNull;
-        if (match != null && !match.doneToday) ref.read(habitsProvider.notifier).toggleToday(match.id);
+        final repo = ref.read(habitRepositoryProvider);
+        final id = await repo.findByName(p.name);
+        if (id == null) {
+          message = 'Không tìm thấy thói quen "${p.name}"';
+        } else {
+          final habit = (ref.read(habitsProvider).value ?? const <Habit>[]).where((h) => h.id == id).firstOrNull;
+          if (habit == null || !habit.doneToday) await repo.toggle(id);
+        }
       case NoteInput():
-        // TODO: notes module (phase 2) — for now store as an undated task in Inbox.
-        ref.read(tasksProvider.notifier).add(Task(id: id, title: p.text, tags: const ['ghi-chú']));
+        // TODO(phase 2): notes module — for now stored as an undated task (Inbox).
+        await ref.read(taskRepositoryProvider).add(title: p.text, tags: const ['ghi-chú']);
       case EmptyInput():
         return;
     }
+    if (!mounted) return;
     Navigator.of(context).pop();
+    if (message != null) messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override

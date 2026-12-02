@@ -7,7 +7,6 @@ import '../../core/theme/app_typography.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/primitives.dart';
 import '../../core/widgets/rows.dart';
-import '../../data/mock_data.dart';
 import '../../data/providers.dart';
 
 /// Figma screen "01 · Hôm nay".
@@ -19,9 +18,13 @@ class TodayScreen extends ConsumerWidget {
     final c = context.colors;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final tasks = ref.watch(tasksProvider);
-    final habits = ref.watch(habitsProvider);
-    final txns = ref.watch(txnsProvider);
+    final tasks = ref.watch(tasksProvider).value ?? const [];
+    final habits = ref.watch(habitsProvider).value ?? const [];
+    final spentToday = ref.watch(spentTodayProvider).value ?? 0;
+    final budgets = ref.watch(budgetsProvider).value ?? const [];
+    final bills = ref.watch(billsProvider).value ?? const [];
+    final taskRepo = ref.read(taskRepositoryProvider);
+    final habitRepo = ref.read(habitRepositoryProvider);
 
     final todayTasks = tasks.where((t) {
       if (t.due == null) return false;
@@ -32,10 +35,9 @@ class TodayScreen extends ConsumerWidget {
 
     final doneCount = todayTasks.where((t) => t.done).length + habits.where((h) => h.doneToday).length;
     final total = todayTasks.length + habits.length;
-    final spentToday = txns
-        .where((t) => !t.isIncome && DateTime(t.at.year, t.at.month, t.at.day) == today)
-        .fold<int>(0, (s, t) => s - t.amount);
-    final bill = MockData.bills().first;
+    final budgetLeft = budgets.fold<int>(0, (s, b) => s + b.limit - b.used);
+    final bill = bills.firstOrNull;
+    final billDays = bill == null ? 0 : DateTime(bill.due.year, bill.due.month, bill.due.day).difference(today).inDays;
 
     return SafeArea(
       bottom: false,
@@ -63,8 +65,8 @@ class TodayScreen extends ConsumerWidget {
           for (final t in todayTasks) ...[
             TaskTile(
               task: t,
-              onToggle: () => ref.read(tasksProvider.notifier).toggle(t.id),
-              onStep: (d) => ref.read(tasksProvider.notifier).step(t.id, d),
+              onToggle: () => taskRepo.toggleDone(t.id),
+              onStep: (d) => taskRepo.step(t.id, d),
             ),
             const SizedBox(height: 8),
           ],
@@ -76,7 +78,7 @@ class TodayScreen extends ConsumerWidget {
             onAction: () => context.go('/habits'),
           ),
           for (final h in habits) ...[
-            HabitTile(habit: h, onToggle: () => ref.read(habitsProvider.notifier).toggleToday(h.id)),
+            HabitTile(habit: h, onToggle: () => habitRepo.toggle(h.id)),
             const SizedBox(height: 8),
           ],
           const SizedBox(height: 12),
@@ -85,20 +87,36 @@ class TodayScreen extends ConsumerWidget {
             child: Column(children: [
               Row(children: [
                 Expanded(child: _Stat(label: 'Đã chi hôm nay', value: formatVnd(spentToday), color: c.text)),
-                Expanded(child: _Stat(label: 'Còn lại tháng này', value: formatVnd(3240000), color: c.success)),
-              ]),
-              Divider(height: 28, color: c.border),
-              Row(children: [
-                IconBadge(icon: Icons.receipt_long_outlined, color: c.warning, background: c.warningSoft, size: 32),
-                const SizedBox(width: 10),
                 Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(bill.name, style: AppText.bodyMedium.copyWith(color: c.text)),
-                    Text('Đến hạn ngày mai', style: AppText.caption.copyWith(color: c.warning)),
-                  ]),
+                  child: _Stat(
+                    label: 'Ngân sách còn lại',
+                    value: formatVnd(budgetLeft),
+                    color: budgetLeft < 0 ? c.danger : c.success,
+                  ),
                 ),
-                Text(formatVnd(bill.amount), style: AppText.bodyMedium.copyWith(color: c.text)),
               ]),
+              if (bill != null) ...[
+                Divider(height: 28, color: c.border),
+                Row(children: [
+                  IconBadge(icon: Icons.receipt_long_outlined, color: c.warning, background: c.warningSoft, size: 32),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(bill.name, style: AppText.bodyMedium.copyWith(color: c.text)),
+                      Text(
+                        switch (billDays) {
+                          < 0 => 'Quá hạn ${-billDays} ngày',
+                          0 => 'Đến hạn hôm nay',
+                          1 => 'Đến hạn ngày mai',
+                          _ => 'Đến hạn ${bill.due.day}/${bill.due.month}',
+                        },
+                        style: AppText.caption.copyWith(color: billDays <= 1 ? c.warning : c.textMuted),
+                      ),
+                    ]),
+                  ),
+                  Text(formatVnd(bill.amount), style: AppText.bodyMedium.copyWith(color: c.text)),
+                ]),
+              ],
             ]),
           ),
         ],

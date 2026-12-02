@@ -1,6 +1,10 @@
+import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:seft_app/data/db/database.dart';
+import 'package:seft_app/data/providers.dart';
 import 'package:seft_app/main.dart';
 
 void main() {
@@ -8,33 +12,59 @@ void main() {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
-    await tester.pumpWidget(const ProviderScope(child: SeftApp()));
-    await tester.pumpAndSettle();
+    // closeStreamsSynchronously avoids drift waiting on timers that never
+    // fire under the widget tester's fake clock.
+    final db = AppDatabase(
+      executor: DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true),
+      seedDemoData: true,
+    );
+
+    // Drift does real async work; let it complete outside the fake clock.
+    Future<void> settle() async {
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [databaseProvider.overrideWithValue(db)],
+      child: const SeftApp(),
+    ));
+    await settle();
     expect(find.text('Việc cần làm'), findsOneWidget);
+    expect(find.text('Gọi điện cho mẹ'), findsOneWidget); // from DB demo seed
 
     await tester.tap(find.text('Việc').last);
-    await tester.pumpAndSettle();
+    await settle();
     expect(find.text('Công việc'), findsOneWidget);
 
     await tester.tap(find.text('Thói quen').last);
-    await tester.pumpAndSettle();
+    await settle();
     expect(find.text('Chuỗi dài nhất'), findsOneWidget);
 
     await tester.tap(find.text('Tài chính').last);
-    await tester.pumpAndSettle();
+    await settle();
     expect(find.text('Tổng số dư'), findsOneWidget);
 
     // Quick add an expense
     await tester.tap(find.byIcon(Icons.add_rounded).last);
-    await tester.pumpAndSettle();
+    await settle();
     await tester.enterText(find.byType(TextField), '-30k bánh mì');
-    await tester.pumpAndSettle();
+    await settle();
     expect(find.text('Lưu giao dịch'), findsOneWidget);
     await tester.tap(find.text('Lưu giao dịch'));
-    await tester.pumpAndSettle();
+    await settle();
     expect(find.text('Lưu giao dịch'), findsNothing); // sheet closed
-    await tester.dragUntilVisible(find.text('bánh mì'), find.byType(ListView), const Offset(0, -300));
-    expect(find.text('bánh mì'), findsOneWidget);
+
+    final txns = await tester.runAsync(() => db.select(db.transactions).get());
+    expect(txns!.any((t) => t.note == 'bánh mì' && t.amount == -30000), isTrue);
+
+    // Dispose the widget tree (cancels stream subscriptions) before closing the DB.
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(db.close);
   });
 }

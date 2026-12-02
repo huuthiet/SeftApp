@@ -1,74 +1,42 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'mock_data.dart';
+import '../core/utils/dates.dart';
+import 'db/database.dart';
 import 'models.dart';
+import 'repositories/finance_repository.dart';
+import 'repositories/habit_repository.dart';
+import 'repositories/task_repository.dart';
 
-class TasksNotifier extends Notifier<List<Task>> {
-  @override
-  List<Task> build() => MockData.tasks();
+/// The single database instance. Overridden in tests with an in-memory DB.
+/// Debug builds seed demo data on first creation; release builds start clean.
+final databaseProvider = Provider<AppDatabase>((ref) {
+  final db = AppDatabase(seedDemoData: kDebugMode);
+  ref.onDispose(db.close);
+  return db;
+});
 
-  void toggle(String id) =>
-      state = [for (final t in state) t.id == id ? t.copyWith(done: !t.done) : t];
+// ------------------------------------------------------------ repositories
 
-  void step(String id, int delta) => state = [
-        for (final t in state)
-          if (t.id == id && t.measure != null)
-            t.copyWith(
-              measure: t.measure!.copyWith(
-                current: (t.measure!.current + delta).clamp(0, t.measure!.target),
-              ),
-            )
-          else
-            t,
-      ];
+final taskRepositoryProvider = Provider((ref) => TaskRepository(ref.watch(databaseProvider)));
+final habitRepositoryProvider = Provider((ref) => HabitRepository(ref.watch(databaseProvider)));
+final financeRepositoryProvider = Provider((ref) => FinanceRepository(ref.watch(databaseProvider)));
 
-  void snooze(String id, Duration by) => state = [
-        for (final t in state)
-          if (t.id == id)
-            t.copyWith(
-              due: (t.due ?? DateTime.now()).add(by),
-              postponedCount: t.postponedCount + 1,
-            )
-          else
-            t,
-      ];
+// ------------------------------------------------------------ streams
 
-  void add(Task task) => state = [...state, task];
-}
+final tasksProvider = StreamProvider<List<Task>>((ref) => ref.watch(taskRepositoryProvider).watchAll());
 
-final tasksProvider = NotifierProvider<TasksNotifier, List<Task>>(TasksNotifier.new);
+final habitsProvider = StreamProvider<List<Habit>>((ref) => ref.watch(habitRepositoryProvider).watchAll());
 
-class HabitsNotifier extends Notifier<List<Habit>> {
-  @override
-  List<Habit> build() => MockData.habits();
+final accountsProvider = StreamProvider<List<Account>>((ref) => ref.watch(financeRepositoryProvider).watchAccounts());
 
-  /// Tap on the check button: completes the habit for today (or undoes it).
-  void toggleToday(String id) {
-    final idx = DateTime.now().weekday - 1;
-    state = [
-      for (final h in state)
-        if (h.id == id)
-          h.copyWith(
-            value: h.doneToday ? 0 : h.target,
-            streak: h.doneToday ? h.streak - 1 : h.streak + 1,
-            week: [
-              for (var i = 0; i < 7; i++)
-                i == idx ? (h.doneToday ? HabitDay.pending : HabitDay.done) : h.week[i],
-            ],
-          )
-        else
-          h,
-    ];
-  }
-}
+final recentTxnsProvider = StreamProvider<List<Txn>>((ref) => ref.watch(financeRepositoryProvider).watchRecent());
 
-final habitsProvider = NotifierProvider<HabitsNotifier, List<Habit>>(HabitsNotifier.new);
+final monthSummaryProvider =
+    StreamProvider<MonthSummary>((ref) => ref.watch(financeRepositoryProvider).watchMonthSummary(DateTime.now()));
 
-class TxnsNotifier extends Notifier<List<Txn>> {
-  @override
-  List<Txn> build() => MockData.transactions();
+final budgetsProvider = StreamProvider<List<Budget>>((ref) => ref.watch(financeRepositoryProvider).watchBudgets(DateTime.now()));
 
-  void add(Txn t) => state = [t, ...state];
-}
+final billsProvider = StreamProvider<List<Bill>>((ref) => ref.watch(financeRepositoryProvider).watchUpcomingBills());
 
-final txnsProvider = NotifierProvider<TxnsNotifier, List<Txn>>(TxnsNotifier.new);
+final spentTodayProvider = StreamProvider<int>((ref) => ref.watch(financeRepositoryProvider).watchSpentOn(today()));

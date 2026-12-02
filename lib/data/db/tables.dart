@@ -1,0 +1,145 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+
+/// Stores `List<String>` as a JSON array in a TEXT column.
+class StringListConverter extends TypeConverter<List<String>, String> {
+  const StringListConverter();
+
+  @override
+  List<String> fromSql(String fromDb) => (jsonDecode(fromDb) as List).cast<String>();
+
+  @override
+  String toSql(List<String> value) => jsonEncode(value);
+}
+
+// ---------------------------------------------------------------------------
+// Tasks
+// ---------------------------------------------------------------------------
+
+@DataClassName('TaskRow')
+class Tasks extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get title => text()();
+  TextColumn get note => text().nullable()();
+
+  /// Due date. When [hasTime] is false only the date part is meaningful.
+  DateTimeColumn get due => dateTime().nullable()();
+  BoolColumn get hasTime => boolean().withDefault(const Constant(false))();
+  TextColumn get tags => text().withDefault(const Constant('[]')).map(const StringListConverter())();
+
+  /// 0 = none, 1 = highest (P1) … 3 = lowest (P3).
+  IntColumn get priority => integer().withDefault(const Constant(0))();
+  DateTimeColumn get completedAt => dateTime().nullable()();
+  IntColumn get postponedCount => integer().withDefault(const Constant(0))();
+
+  // Measured task, e.g. "8/20 trang".
+  IntColumn get measureCurrent => integer().nullable()();
+  IntColumn get measureTarget => integer().nullable()();
+  TextColumn get measureUnit => text().nullable()();
+
+  /// Recurrence rule (step 2), e.g. "daily", "weekly:1,3,5", "monthly".
+  TextColumn get recurrence => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+// ---------------------------------------------------------------------------
+// Habits
+// ---------------------------------------------------------------------------
+
+@DataClassName('HabitRow')
+class Habits extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+
+  /// Key into `IconRegistry`.
+  TextColumn get iconKey => text().withDefault(const Constant('check'))();
+
+  /// Daily goal: 1 for yes/no habits, otherwise a quantity (8 ly, 30 phút…).
+  IntColumn get target => integer().withDefault(const Constant(1))();
+  TextColumn get unit => text().withDefault(const Constant(''))();
+
+  /// Schedule (step 3): null = every day; "weekdays:1,2,3" etc.
+  TextColumn get schedule => text().nullable()();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  BoolColumn get archived => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+@DataClassName('HabitLogRow')
+class HabitLogs extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get habitId => integer().references(Habits, #id, onDelete: KeyAction.cascade)();
+
+  /// Local midnight of the logged day.
+  DateTimeColumn get day => dateTime()();
+  IntColumn get value => integer().withDefault(const Constant(0))();
+
+  /// Skipped with a reason — keeps the streak alive.
+  BoolColumn get skipped => boolean().withDefault(const Constant(false))();
+  TextColumn get note => text().nullable()();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {habitId, day},
+      ];
+}
+
+// ---------------------------------------------------------------------------
+// Finance
+// ---------------------------------------------------------------------------
+
+@DataClassName('AccountRow')
+class Accounts extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+  IntColumn get initialBalance => integer().withDefault(const Constant(0))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  BoolColumn get archived => boolean().withDefault(const Constant(false))();
+}
+
+@DataClassName('CategoryRow')
+class Categories extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+  TextColumn get iconKey => text().withDefault(const Constant('other'))();
+  BoolColumn get isIncome => boolean().withDefault(const Constant(false))();
+
+  /// Monthly budget in VND; null = no budget.
+  IntColumn get monthlyBudget => integer().nullable()();
+
+  /// Comma-separated quick-add keywords (step 5), e.g. "ăn,cơm,phở".
+  TextColumn get keywords => text().nullable()();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+}
+
+@DataClassName('TxnRow')
+class Transactions extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// VND. Negative = expense, positive = income.
+  IntColumn get amount => integer()();
+  IntColumn get accountId => integer().references(Accounts, #id)();
+  IntColumn get categoryId => integer().nullable().references(Categories, #id, onDelete: KeyAction.setNull)();
+  TextColumn get note => text().withDefault(const Constant(''))();
+  DateTimeColumn get at => dateTime()();
+  IntColumn get recurringId => integer().nullable().references(Recurrings, #id, onDelete: KeyAction.setNull)();
+}
+
+/// Recurring bills / income (rent, Netflix, salary…).
+@DataClassName('RecurringRow')
+class Recurrings extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+
+  /// VND. Negative = expense.
+  IntColumn get amount => integer()();
+  IntColumn get accountId => integer().nullable().references(Accounts, #id, onDelete: KeyAction.setNull)();
+  IntColumn get categoryId => integer().nullable().references(Categories, #id, onDelete: KeyAction.setNull)();
+
+  /// "monthly" | "yearly" | "weekly".
+  TextColumn get frequency => text().withDefault(const Constant('monthly'))();
+  DateTimeColumn get nextDue => dateTime()();
+  BoolColumn get autoRenew => boolean().withDefault(const Constant(false))();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+}

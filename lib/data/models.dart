@@ -1,6 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-enum Priority { none, p3, p2, p1 }
+/// UI-facing domain models. Repositories map DB rows into these.
+
+enum Priority { none, p1, p2, p3 }
+
+Priority priorityFromInt(int v) => switch (v) { 1 => Priority.p1, 2 => Priority.p2, 3 => Priority.p3, _ => Priority.none };
+
+int priorityToInt(Priority p) => switch (p) { Priority.p1 => 1, Priority.p2 => 2, Priority.p3 => 3, Priority.none => 0 };
 
 class Measure {
   const Measure({required this.current, required this.target, required this.unit});
@@ -9,94 +15,110 @@ class Measure {
   final String unit;
 
   double get progress => target == 0 ? 0 : (current / target).clamp(0, 1).toDouble();
-  Measure copyWith({int? current}) => Measure(current: current ?? this.current, target: target, unit: unit);
 }
 
 class Task {
   const Task({
     required this.id,
     required this.title,
+    this.note,
     this.due,
     this.hasTime = false,
     this.tags = const [],
     this.priority = Priority.none,
-    this.done = false,
+    this.completedAt,
     this.postponedCount = 0,
     this.measure,
-    this.recurring = false,
+    this.recurrence,
   });
 
-  final String id;
+  final int id;
   final String title;
+  final String? note;
   final DateTime? due;
   final bool hasTime;
   final List<String> tags;
   final Priority priority;
-  final bool done;
+  final DateTime? completedAt;
   final int postponedCount;
   final Measure? measure;
-  final bool recurring;
+  final String? recurrence;
+
+  bool get done => completedAt != null;
+  bool get recurring => recurrence != null;
 
   bool isOverdue(DateTime now) {
     if (done || due == null) return false;
-    final today = DateTime(now.year, now.month, now.day);
-    return due!.isBefore(today);
+    return due!.isBefore(DateTime(now.year, now.month, now.day));
   }
-
-  Task copyWith({bool? done, Measure? measure, DateTime? due, int? postponedCount}) => Task(
-        id: id,
-        title: title,
-        due: due ?? this.due,
-        hasTime: hasTime,
-        tags: tags,
-        priority: priority,
-        done: done ?? this.done,
-        postponedCount: postponedCount ?? this.postponedCount,
-        measure: measure ?? this.measure,
-        recurring: recurring,
-      );
 }
 
 enum HabitDay { done, skipped, missed, pending, future }
+
+class HabitLogEntry {
+  const HabitLogEntry({required this.day, required this.value, this.skipped = false, this.note});
+  final DateTime day;
+  final int value;
+  final bool skipped;
+  final String? note;
+}
 
 class Habit {
   const Habit({
     required this.id,
     required this.name,
+    required this.iconKey,
     required this.icon,
+    required this.target,
+    required this.unit,
+    required this.createdAt,
+    required this.logs,
+    required this.value,
     required this.streak,
+    required this.bestStreak,
     required this.week,
-    this.target = 1,
-    this.value = 0,
-    this.unit = '',
     this.skipNote,
   });
 
-  final String id;
+  final int id;
   final String name;
+  final String iconKey;
   final IconData icon;
+  final int target;
+  final String unit;
+  final DateTime createdAt;
+
+  /// Logs keyed by local-midnight day.
+  final Map<DateTime, HabitLogEntry> logs;
+
+  /// Today's value.
+  final int value;
   final int streak;
+  final int bestStreak;
 
   /// Mon..Sun of the current week.
   final List<HabitDay> week;
-  final int target;
-  final int value;
-  final String unit;
+
+  /// Most recent skip reason within this week, for the subtitle.
   final String? skipNote;
 
   bool get doneToday => value >= target;
+}
 
-  Habit copyWith({int? value, int? streak, List<HabitDay>? week}) => Habit(
-        id: id,
-        name: name,
-        icon: icon,
-        streak: streak ?? this.streak,
-        week: week ?? this.week,
-        target: target,
-        value: value ?? this.value,
-        unit: unit,
-        skipNote: skipNote,
-      );
+class Account {
+  const Account({required this.id, required this.name, required this.balance});
+  final int id;
+  final String name;
+  final int balance;
+}
+
+class Category {
+  const Category({required this.id, required this.name, required this.iconKey, required this.isIncome, this.monthlyBudget});
+  final int id;
+  final String name;
+  final String iconKey;
+  final bool isIncome;
+  final int? monthlyBudget;
 }
 
 class Txn {
@@ -107,9 +129,12 @@ class Txn {
     required this.account,
     required this.at,
     required this.icon,
+    this.categoryId,
   });
 
-  final String id;
+  final int id;
+
+  /// Note, or category name when the note is empty.
   final String name;
 
   /// Negative = expense, positive = income (VND).
@@ -117,12 +142,14 @@ class Txn {
   final String account;
   final DateTime at;
   final IconData icon;
+  final int? categoryId;
 
   bool get isIncome => amount > 0;
 }
 
 class Budget {
-  const Budget({required this.name, required this.icon, required this.used, required this.limit});
+  const Budget({required this.categoryId, required this.name, required this.icon, required this.used, required this.limit});
+  final int categoryId;
   final String name;
   final IconData icon;
   final int used;
@@ -131,15 +158,20 @@ class Budget {
 }
 
 class Bill {
-  const Bill({required this.name, required this.amount, required this.due, this.autoRenew = false});
+  const Bill({required this.id, required this.name, required this.amount, required this.due, this.autoRenew = false});
+  final int id;
   final String name;
+
+  /// Positive VND amount to pay.
   final int amount;
   final DateTime due;
   final bool autoRenew;
 }
 
-class Account {
-  const Account({required this.name, required this.balance});
-  final String name;
-  final int balance;
+class MonthSummary {
+  const MonthSummary({required this.income, required this.expense});
+  final int income;
+
+  /// Negative.
+  final int expense;
 }
