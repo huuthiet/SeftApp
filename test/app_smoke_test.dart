@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:seft_app/data/db/database.dart';
 import 'package:seft_app/data/providers.dart';
+import 'package:seft_app/features/finance/txn_edit_screen.dart';
 import 'package:seft_app/main.dart';
 
 void main() {
@@ -92,6 +93,36 @@ void main() {
     await tester.tap(find.text('Tài chính').last);
     await settle();
     expect(find.text('Tổng số dư'), findsOneWidget);
+
+    // Add an expense with the keypad: 5 · 0 · 000 → 50.000đ in "Cà phê & giải trí".
+    await tester.tap(find.text('Giao dịch'));
+    await settle();
+    expect(find.text('Thêm giao dịch'), findsOneWidget);
+    for (final k in ['5', '0', '000']) {
+      await tester.tap(find.text(k).last);
+      await tester.pump();
+    }
+    expect(find.text('−50.000đ'), findsOneWidget);
+    await tester.tap(find.text('Cà phê & giải trí'));
+    final noteField = find.descendant(of: find.byType(TxnEditScreen), matching: find.byType(TextField));
+    await tester.scrollUntilVisible(
+      noteField,
+      150,
+      scrollable: find.descendant(of: find.byType(TxnEditScreen), matching: find.byType(Scrollable)).first,
+    );
+    await tester.enterText(noteField, 'trà sữa');
+    await settle();
+    await tester.tap(find.text('Lưu'));
+    await settle();
+    final tea = await tester.runAsync(() => (db.select(db.transactions)..where((t) => t.note.equals('trà sữa'))).getSingle());
+    expect(tea!.amount, -50000);
+
+    // Monthly report.
+    await tester.tap(find.text('Báo cáo'));
+    await settle();
+    expect(find.text('Chi theo danh mục'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await settle();
 
     // Quick add an expense
     await tester.tap(find.byIcon(Icons.add_rounded).last);

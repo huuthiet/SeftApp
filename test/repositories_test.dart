@@ -296,6 +296,128 @@ void main() {
       expect(b.limit, 1000000);
     });
 
+    Future<int> accountId(String name) async => (await (db.select(db.accounts)..where((a) => a.name.equals(name))).getSingle()).id;
+    Future<int> categoryId(String name) async => (await (db.select(db.categories)..where((c) => c.name.equals(name))).getSingle()).id;
+
+    test('transfers move balances but are not income/expense', () async {
+      final bank = await accountId('Ngân hàng'), cash = await accountId('Tiền mặt');
+      await repo.addTxn(amount: 2000000, note: 'lương', accountId: bank);
+      final tid = await repo.addTransfer(fromAccountId: bank, toAccountId: cash, amount: 500000, note: 'rút tiền');
+
+      final acc = {for (final a in await repo.watchAccounts().first) a.name: a.balance};
+      expect(acc['Ngân hàng'], 1500000);
+      expect(acc['Tiền mặt'], 500000);
+
+      final s = await repo.watchMonthSummary(DateTime.now()).first;
+      expect([s.income, s.expense], [2000000, 0]);
+      expect(await repo.watchSpentOn(DateTime.now()).first, 0);
+      expect(await repo.watchCategoryTotals(DateTime.now()).first, isEmpty);
+
+      final legs = await (db.select(db.transactions)..where((t) => t.transferId.equals(tid))).get();
+      expect(legs.map((l) => l.amount).toSet(), {-500000, 500000});
+      // Listed once, as "from → to".
+      final listed = (await repo.watchTxns().first).where((t) => t.isTransfer).toList();
+      expect(listed, hasLength(1));
+      expect(listed.single.account, 'Ngân hàng → Tiền mặt');
+      expect((await repo.transferPeer(listed.single))!.amount, 500000);
+    });
+
+    test('updateTransfer and deleteTxn remove both legs; restore brings them back', () async {
+      final bank = await accountId('Ngân hàng'), cash = await accountId('Tiền mặt'), wallet = await accountId('Ví điện tử');
+      final tid = await repo.addTransfer(fromAccountId: bank, toAccountId: cash, amount: 100000);
+      final newTid = await repo.updateTransfer(tid, fromAccountId: bank, toAccountId: wallet, amount: 300000, at: DateTime.now());
+      var rows = await db.select(db.transactions).get();
+      expect(rows, hasLength(2));
+      expect(rows.every((r) => r.transferId == newTid), isTrue);
+
+      final deleted = await repo.deleteTxn(rows.first.id);
+      expect(deleted.rows, hasLength(2));
+      expect(await db.select(db.transactions).get(), isEmpty);
+      await repo.restoreTxns(deleted);
+      rows = await db.select(db.transactions).get();
+      expect(rows, hasLength(2));
+      expect({for (final a in await repo.watchAccounts().first) a.name: a.balance}['Ví điện tử'], 300000);
+    });
+
+    test('transfer to the same account is rejected', () async {
+      final bank = await accountId('Ngân hàng');
+      expect(() => repo.addTransfer(fromAccountId: bank, toAccountId: bank, amount: 1), throwsArgumentError);
+    });
+
+    test('updateTxn and category totals by month', () async {
+      final food = await categoryId('Ăn uống'), coffee = await categoryId('Cà phê & giải trí');
+      final id = await repo.addTxn(amount: -50000, note: 'phở', categoryId: food);
+      await repo.addTxn(amount: -30000, note: 'cà phê', categoryId: coffee);
+      await repo.addTxn(amount: -70000, note: 'cơm', categoryId: food, at: DateTime.now().subtract(const Duration(days: 45)));
+      var totals = await repo.watchCategoryTotals(DateTime.now()).first;
+      expect(totals.map((t) => (t.name, t.total)), [('Ăn uống', 50000), ('Cà phê & giải trí', 30000)]);
+
+      final t = (await repo.txnById(id))!;
+      await repo.updateTxn(id, amount: -10000, accountId: t.accountId!, categoryId: coffee, note: 'trà', at: t.at);
+      totals = await repo.watchCategoryTotals(DateTime.now()).first;
+      expect(totals.single.total, 40000);
+      expect((await repo.txnById(id))!.note, 'trà');
+    });
+
+    test('accounts: add, reconcile current balance, archive, delete only when unused', () async {
+      final id = await repo.addAccount('Techcombank', initialBalance: 1000000);
+      await repo.addTxn(amount: -200000, accountId: id);
+      await repo.setCurrentBalance(id, 750000);
+      var a = (await repo.watchAccounts().first).firstWhere((x) => x.id == id);
+      expect(a.balance, 750000);
+      expect(a.initialBalance, 950000);
+      expect(await repo.deleteAccount(id), isFalse); // has transactions
+      await repo.setAccountArchived(id, true);
+      expect((await repo.watchAccounts().first).any((x) => x.id == id), isFalse);
+      expect((await repo.watchAccounts(includeArchived: true).first).firstWhere((x) => x.id == id).archived, isTrue);
+
+      final empty = await repo.addAccount('Trống');
+      expect(await repo.deleteAccount(empty), isTrue);
+    });
+
+    test('categories: add with keywords, budget, delete un-categorises transactions', () async {
+      final id = await repo.addCategory(name: 'Thú cưng', isIncome: false, iconKey: 'pet', colorIndex: 3, monthlyBudget: 500000, keywords: 'Mèo, chó ,  pate');
+      expect(await repo.guessCategory('mua pate cho mèo', isIncome: false), id);
+      final cat = (await repo.watchCategories().first).firstWhere((c) => c.id == id);
+      expect([cat.keywords, cat.colorIndex, cat.monthlyBudget], ['mèo,chó,pate', 3, 500000]);
+      await repo.setBudget(id, 0);
+      expect((await repo.watchCategories().first).firstWhere((c) => c.id == id).monthlyBudget, isNull);
+
+      final tx = await repo.addTxn(amount: -100000, note: 'pate', categoryId: id);
+      await repo.deleteCategory(id);
+      expect((await repo.txnById(tx))!.categoryId, isNull);
+      final totals = await repo.watchCategoryTotals(DateTime.now()).first;
+      expect(totals.single.name, 'Chưa phân loại');
+    });
+
+    test('keyword matching is whole-word and Unicode-aware', () {
+      expect(FinanceRepository.containsWord('ăn trưa', 'ăn'), isTrue);
+      expect(FinanceRepository.containsWord('bánh mì', 'ăn'), isFalse); // inside "bánh"
+      expect(FinanceRepository.containsWord('grab về nhà', 'grab'), isTrue);
+      expect(FinanceRepository.containsWord('nước', 'nước'), isTrue);
+      expect(FinanceRepository.containsWord('nướcmía', 'nước'), isFalse);
+    });
+
+    test('auto-renew recurrings catch up every missed occurrence', () async {
+      final now = DateTime(2026, 12, 3);
+      final id = await repo.addRecurring(name: 'Netflix', amount: -260000, nextDue: DateTime(2026, 10, 5), autoRenew: true);
+      await repo.addRecurring(name: 'Tiền nhà', amount: -5000000, nextDue: DateTime(2026, 11, 1)); // manual: untouched
+
+      expect(await repo.processDueRecurrings(now: now), 2); // Oct 5, Nov 5
+      expect(await repo.processDueRecurrings(now: now), 0); // idempotent
+      final r = (await repo.watchRecurrings().first).firstWhere((x) => x.id == id);
+      expect(r.nextDue, DateTime(2026, 12, 5));
+      final txns = await (db.select(db.transactions)..where((t) => t.recurringId.equals(id))).get();
+      expect(txns.map((t) => t.at.month).toList()..sort(), [10, 11]);
+    });
+
+    test('skipOccurrence advances without a transaction; weekly frequency', () async {
+      final id = await repo.addRecurring(name: 'Đi chợ', amount: -300000, nextDue: DateTime(2026, 12, 3), frequency: RecurringFrequency.weekly);
+      await repo.skipOccurrence(id);
+      expect((await repo.watchRecurrings().first).single.nextDue, DateTime(2026, 12, 10));
+      expect(await db.select(db.transactions).get(), isEmpty);
+    });
+
     test('payBill records expense and advances due date by a month', () async {
       final acc = (await db.select(db.accounts).get()).first.id;
       final due = DateTime(2026, 1, 31);

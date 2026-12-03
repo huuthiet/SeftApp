@@ -119,6 +119,10 @@ class Categories extends Table {
   /// Comma-separated quick-add keywords (step 5), e.g. "ăn,cơm,phở".
   TextColumn get keywords => text().nullable()();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+
+  /// Slot 0..7 in the categorical palette (`AppColors.series`); null =
+  /// default (schema v4). Stored as a slot so light/dark pick their own step.
+  IntColumn get colorIndex => integer().nullable()();
 }
 
 @DataClassName('TxnRow')
@@ -132,6 +136,10 @@ class Transactions extends Table {
   TextColumn get note => text().withDefault(const Constant(''))();
   DateTimeColumn get at => dateTime()();
   IntColumn get recurringId => integer().nullable().references(Recurrings, #id, onDelete: KeyAction.setNull)();
+
+  /// Both legs of a transfer between accounts share this id (the id of the
+  /// outgoing leg). Transfers are excluded from income/expense (schema v4).
+  IntColumn get transferId => integer().nullable()();
 }
 
 /// Recurring bills / income (rent, Netflix, salary…).

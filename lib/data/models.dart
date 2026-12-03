@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'habit_schedule.dart';
+import 'icon_registry.dart';
 
 export 'habit_schedule.dart';
 
@@ -156,19 +157,39 @@ class Habit {
 }
 
 class Account {
-  const Account({required this.id, required this.name, required this.balance});
+  const Account({required this.id, required this.name, required this.balance, this.initialBalance = 0, this.archived = false});
   final int id;
   final String name;
+
+  /// Initial balance + all transactions (incl. transfers).
   final int balance;
+  final int initialBalance;
+  final bool archived;
 }
 
-class Category {
-  const Category({required this.id, required this.name, required this.iconKey, required this.isIncome, this.monthlyBudget});
+class TxnCategory {
+  const TxnCategory({
+    required this.id,
+    required this.name,
+    required this.iconKey,
+    required this.isIncome,
+    this.monthlyBudget,
+    this.colorIndex,
+    this.keywords,
+  });
   final int id;
   final String name;
   final String iconKey;
   final bool isIncome;
   final int? monthlyBudget;
+
+  /// Slot in `AppColors.series`; null = default.
+  final int? colorIndex;
+
+  /// Comma-separated quick-add keywords.
+  final String? keywords;
+
+  IconData get icon => IconRegistry.of(iconKey);
 }
 
 class Txn {
@@ -179,7 +200,13 @@ class Txn {
     required this.account,
     required this.at,
     required this.icon,
+    this.accountId,
     this.categoryId,
+    this.categoryName,
+    this.colorIndex,
+    this.note = '',
+    this.transferId,
+    this.recurringId,
   });
 
   final int id;
@@ -189,21 +216,48 @@ class Txn {
 
   /// Negative = expense, positive = income (VND).
   final int amount;
+
+  /// Account name.
   final String account;
   final DateTime at;
   final IconData icon;
+  final int? accountId;
   final int? categoryId;
+  final String? categoryName;
+  final int? colorIndex;
+  final String note;
+
+  /// Set on both legs of a transfer between accounts.
+  final int? transferId;
+  final int? recurringId;
 
   bool get isIncome => amount > 0;
+  bool get isTransfer => transferId != null;
+}
+
+/// Spending (or income) of one category in a period.
+class CategoryTotal {
+  const CategoryTotal({required this.categoryId, required this.name, required this.iconKey, required this.total, this.colorIndex});
+
+  /// null = uncategorised.
+  final int? categoryId;
+  final String name;
+  final String iconKey;
+
+  /// Positive VND.
+  final int total;
+  final int? colorIndex;
 }
 
 class Budget {
-  const Budget({required this.categoryId, required this.name, required this.icon, required this.used, required this.limit});
+  const Budget({required this.categoryId, required this.name, required this.iconKey, required this.used, required this.limit, this.colorIndex});
   final int categoryId;
   final String name;
-  final IconData icon;
+  final String iconKey;
+  IconData get icon => IconRegistry.of(iconKey);
   final int used;
   final int limit;
+  final int? colorIndex;
   double get ratio => limit == 0 ? 0 : used / limit;
 }
 
@@ -218,10 +272,44 @@ class Bill {
   final bool autoRenew;
 }
 
+enum RecurringFrequency { weekly, monthly, yearly }
+
+/// A recurring bill or income (rent, Netflix, salary…).
+class Recurring {
+  const Recurring({
+    required this.id,
+    required this.name,
+    required this.amount,
+    required this.frequency,
+    required this.nextDue,
+    this.accountId,
+    this.categoryId,
+    this.autoRenew = false,
+    this.active = true,
+  });
+  final int id;
+  final String name;
+
+  /// Negative = expense.
+  final int amount;
+  final RecurringFrequency frequency;
+  final DateTime nextDue;
+  final int? accountId;
+  final int? categoryId;
+
+  /// Recorded automatically when due (no "Pay" tap needed).
+  final bool autoRenew;
+  final bool active;
+
+  bool get isIncome => amount > 0;
+}
+
 class MonthSummary {
   const MonthSummary({required this.income, required this.expense});
   final int income;
 
   /// Negative.
   final int expense;
+
+  int get net => income + expense;
 }

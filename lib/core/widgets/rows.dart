@@ -246,30 +246,45 @@ class HabitCheckButton extends StatelessWidget {
 
 /// Figma component "TxRow".
 class TxTile extends StatelessWidget {
-  const TxTile({super.key, required this.txn});
+  const TxTile({super.key, required this.txn, this.onTap});
   final Txn txn;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final income = txn.isIncome;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          IconBadge(icon: txn.icon, color: income ? c.success : c.warning, background: income ? c.successSoft : c.warningSoft),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(txn.name, style: AppText.bodyMedium.copyWith(color: c.text)),
-                Text('${txn.account} · ${formatTime(txn.at)}', style: AppText.caption.copyWith(color: c.textMuted)),
-              ],
+    final income = txn.isIncome && !txn.isTransfer;
+    final color = txn.isTransfer ? c.textMuted : c.seriesAt(txn.colorIndex, income ? c.success : c.warning);
+    final subtitle = [
+      txn.account, // "Ngân hàng → Tiền mặt" for transfers
+      if (!txn.isTransfer && txn.note.isNotEmpty && txn.categoryName != null) txn.categoryName!,
+      formatTime(txn.at),
+    ].join(' · ');
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            IconBadge(icon: txn.icon, color: color, background: txn.isTransfer ? c.surface2 : color.withValues(alpha: 0.14)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(txn.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.bodyMedium.copyWith(color: c.text)),
+                  Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption.copyWith(color: c.textMuted)),
+                ],
+              ),
             ),
-          ),
-          Text(formatVnd(txn.amount, signed: true), style: AppText.bodyMedium.copyWith(color: income ? c.success : c.text)),
-        ],
+            const SizedBox(width: 8),
+            Text(
+              // Transfers are neither income nor expense: no sign.
+              txn.isTransfer ? formatVnd(txn.amount.abs()) : formatVnd(txn.amount, signed: true),
+              style: AppText.bodyMedium.copyWith(color: txn.isTransfer ? c.textMuted : (income ? c.success : c.text)),
+            ),
+          ],
+        ),
       ),
     );
   }

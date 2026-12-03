@@ -12,7 +12,7 @@ abstract final class Seed {
           AccountsCompanion.insert(name: n, sortOrder: Value(i)),
       ]);
       const expense = [
-        ('Ăn uống', 'food', 'ăn,cơm,phở,bún,trưa,tối,sáng'),
+        ('Ăn uống', 'food', 'ăn,cơm,phở,bún,bánh mì,ăn trưa,ăn tối,ăn sáng,đi chợ'),
         ('Cà phê & giải trí', 'coffee', 'cà phê,cafe,trà sữa,phim,game'),
         ('Đi lại', 'car', 'xăng,grab,taxi,gửi xe,vé'),
         ('Mua sắm', 'shopping', 'mua,quần áo,shopee,lazada'),
@@ -28,9 +28,9 @@ abstract final class Seed {
       ];
       b.insertAll(db.categories, [
         for (final (i, (n, icon, kw)) in expense.indexed)
-          CategoriesCompanion.insert(name: n, iconKey: Value(icon), keywords: Value(kw), sortOrder: Value(i)),
+          CategoriesCompanion.insert(name: n, iconKey: Value(icon), keywords: Value(kw), sortOrder: Value(i), colorIndex: Value(i % 8)),
         for (final (i, (n, icon, kw)) in income.indexed)
-          CategoriesCompanion.insert(name: n, iconKey: Value(icon), keywords: Value(kw), isIncome: const Value(true), sortOrder: Value(100 + i)),
+          CategoriesCompanion.insert(name: n, iconKey: Value(icon), keywords: Value(kw), isIncome: const Value(true), sortOrder: Value(100 + i), colorIndex: Value((5 + i) % 8)),
       ]);
     });
   }
@@ -46,7 +46,7 @@ abstract final class Seed {
       for (final (name, limit) in [('Ăn uống', 3000000), ('Đi lại', 1000000), ('Cà phê & giải trí', 1000000)]) {
         b.update(db.categories, CategoriesCompanion(monthlyBudget: Value(limit)), where: (c) => c.id.equals(cats[name]!));
       }
-      for (final (name, bal) in [('Tiền mặt', 1500000), ('Ngân hàng', 20000000), ('Ví điện tử', 1000000), ('Tiết kiệm', 14200000)]) {
+      for (final (name, bal) in [('Tiền mặt', 1500000), ('Ngân hàng', 20000000), ('Ví điện tử', 3000000), ('Tiết kiệm', 14200000)]) {
         b.update(db.accounts, AccountsCompanion(initialBalance: Value(bal)), where: (a) => a.id.equals(accs[name]!));
       }
     });
@@ -116,6 +116,13 @@ abstract final class Seed {
           TransactionsCompanion.insert(amount: -35000, accountId: accs['Ví điện tử']!, categoryId: Value(cats['Cà phê & giải trí']), note: const Value('Cà phê'), at: t.add(const Duration(hours: 9, minutes: 10))),
           TransactionsCompanion.insert(amount: -45000, accountId: accs['Tiền mặt']!, categoryId: Value(cats['Ăn uống']), note: const Value('Ăn trưa'), at: t.add(const Duration(hours: 12, minutes: 30))),
         ]));
+
+    // A transfer between accounts (not income/expense)
+    final outId = await db.into(db.transactions).insert(TransactionsCompanion.insert(
+          amount: -500000, accountId: accs['Ngân hàng']!, note: const Value('Rút tiền mặt'), at: addDays(t, -2).add(const Duration(hours: 10))));
+    await (db.update(db.transactions)..where((x) => x.id.equals(outId))).write(TransactionsCompanion(transferId: Value(outId)));
+    await db.into(db.transactions).insert(TransactionsCompanion.insert(
+          amount: 500000, accountId: accs['Tiền mặt']!, note: const Value('Rút tiền mặt'), at: addDays(t, -2).add(const Duration(hours: 10)), transferId: Value(outId)));
 
     // Recurring bills
     await db.batch((b) => b.insertAll(db.recurrings, [

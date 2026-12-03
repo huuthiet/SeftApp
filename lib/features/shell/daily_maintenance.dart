@@ -5,7 +5,8 @@ import '../../data/providers.dart';
 
 /// Runs once-a-day housekeeping on launch and whenever the app returns to the
 /// foreground (so leaving the app open past midnight still works):
-/// - rolls unfinished overdue tasks to today (counting the postponement).
+/// - rolls unfinished overdue tasks to today (counting the postponement),
+/// - records due auto-renew recurring transactions.
 class DailyMaintenance extends ConsumerStatefulWidget {
   const DailyMaintenance({super.key, required this.child});
   final Widget child;
@@ -36,6 +37,7 @@ class _DailyMaintenanceState extends ConsumerState<DailyMaintenance> with Widget
   Future<void> _run() async {
     try {
       await ref.read(taskRepositoryProvider).rollOverdue();
+      await ref.read(financeRepositoryProvider).processDueRecurrings();
     } catch (e, st) {
       FlutterError.reportError(FlutterErrorDetails(exception: e, stack: st, library: 'daily maintenance'));
     }

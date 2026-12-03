@@ -36,9 +36,26 @@ abstract final class IconRegistry {
     'savings': Icons.savings_outlined,
     'bill': Icons.receipt_long_outlined,
     'other': Icons.more_horiz_rounded,
+    'transfer': Icons.swap_horiz_rounded,
+    'phone': Icons.smartphone_outlined,
+    'pet': Icons.pets_outlined,
+    'baby': Icons.child_care_outlined,
+    'travel': Icons.flight_outlined,
+    'sport': Icons.sports_soccer_outlined,
+    'beauty': Icons.spa_outlined,
+    'invest': Icons.trending_up_rounded,
+    'insurance': Icons.shield_outlined,
+    'tax': Icons.account_balance_outlined,
   };
 
   static IconData of(String? key) => icons[key] ?? Icons.circle_outlined;
+
+  /// Icons offered in the category editor.
+  static const categoryKeys = [
+    'food', 'coffee', 'car', 'shopping', 'home', 'bill', 'health', 'education', //
+    'phone', 'travel', 'sport', 'beauty', 'pet', 'baby', 'gift', 'insurance',
+    'tax', 'work', 'savings', 'invest', 'other',
+  ];
 
   /// Icons offered in the habit editor.
   static const habitKeys = [

@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seft_app/core/utils/format.dart';
+import 'package:seft_app/features/finance/finance_screen.dart' show compactVnd;
+import 'package:seft_app/features/finance/finance_widgets.dart' show parseVnd;
 
 void main() {
   // Thursday 3 Dec 2026
@@ -29,5 +31,16 @@ void main() {
   test('formatDayWithDate adds the date to relative labels only', () {
     expect(formatDayWithDate(DateTime(2026, 12, 2), now: now), 'Hôm qua · T4 2/12');
     expect(formatDayWithDate(DateTime(2026, 12, 1), now: now), 'T3 1/12');
+  });
+
+  test('parseVnd / compactVnd', () {
+    expect(parseVnd('1.500.000'), 1500000);
+    expect(parseVnd('-50.000'), -50000);
+    expect(parseVnd('−50.000'), -50000);
+    expect(parseVnd(''), isNull);
+    expect(compactVnd(1500000), '1,5tr');
+    expect(compactVnd(32000000), '32tr');
+    expect(compactVnd(850000), '850k');
+    expect(compactVnd(-1200000), '−1,2tr');
   });
 }

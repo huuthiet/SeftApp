@@ -24,7 +24,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 3);
+    await verifier.migrateAndValidate(db, 4);
 
     final rows = await db.select(db.tasks).get();
     expect(rows.single.title, 'Việc cũ');
@@ -38,7 +38,7 @@ void main() {
     await db.close();
   });
 
-  test('v2 -> v3 adds habits.paused_at and keeps habits & logs', () async {
+  test('v2 -> latest adds habits.paused_at and keeps habits & logs', () async {
     final schema = await verifier.schemaAt(2);
     final old = GeneratedHelper().databaseForVersion(schema.newConnection(), 2);
     await old.customStatement(
@@ -49,17 +49,38 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 3);
+    await verifier.migrateAndValidate(db, 4);
     final h = await db.select(db.habits).getSingle();
     expect([h.name, h.target, h.unit, h.pausedAt], ['Uống nước', 8, 'ly', null]);
     expect(await db.select(db.habitLogs).get(), hasLength(1));
     await db.close();
   });
 
-  test('v1 -> v3 in one go', () async {
+  test('v3 -> v4 adds category colors & transfer ids, keeps transactions', () async {
+    final schema = await verifier.schemaAt(3);
+    final old = GeneratedHelper().databaseForVersion(schema.newConnection(), 3);
+    await old.customStatement("INSERT INTO accounts (id, name, initial_balance, sort_order, archived) VALUES (1, 'Tiền mặt', 0, 0, 0)");
+    await old.customStatement(
+      "INSERT INTO categories (id, name, icon_key, is_income, sort_order) VALUES (1, 'Ăn uống', 'food', 0, 0)",
+    );
+    await old.customStatement(
+      "INSERT INTO transactions (amount, account_id, category_id, note, at) VALUES (-45000, 1, 1, 'phở', 1764633600)",
+    );
+    await old.close();
+
+    final db = AppDatabase(executor: schema.newConnection());
+    await verifier.migrateAndValidate(db, 4);
+    final c = await db.select(db.categories).getSingle();
+    expect([c.name, c.colorIndex], ['Ăn uống', null]);
+    final t = await db.select(db.transactions).getSingle();
+    expect([t.amount, t.note, t.transferId], [-45000, 'phở', null]);
+    await db.close();
+  });
+
+  test('v1 -> latest in one go', () async {
     final schema = await verifier.schemaAt(1);
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 3);
+    await verifier.migrateAndValidate(db, 4);
     await db.close();
   });
 }

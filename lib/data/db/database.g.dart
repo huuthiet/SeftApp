@@ -2312,6 +2312,17 @@ class $CategoriesTable extends Categories
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _colorIndexMeta = const VerificationMeta(
+    'colorIndex',
+  );
+  @override
+  late final GeneratedColumn<int> colorIndex = GeneratedColumn<int>(
+    'color_index',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2321,6 +2332,7 @@ class $CategoriesTable extends Categories
     monthlyBudget,
     keywords,
     sortOrder,
+    colorIndex,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2378,6 +2390,12 @@ class $CategoriesTable extends Categories
         sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
       );
     }
+    if (data.containsKey('color_index')) {
+      context.handle(
+        _colorIndexMeta,
+        colorIndex.isAcceptableOrUnknown(data['color_index']!, _colorIndexMeta),
+      );
+    }
     return context;
   }
 
@@ -2415,6 +2433,10 @@ class $CategoriesTable extends Categories
         DriftSqlType.int,
         data['${effectivePrefix}sort_order'],
       )!,
+      colorIndex: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}color_index'],
+      ),
     );
   }
 
@@ -2436,6 +2458,10 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
   /// Comma-separated quick-add keywords (step 5), e.g. "ăn,cơm,phở".
   final String? keywords;
   final int sortOrder;
+
+  /// Slot 0..7 in the categorical palette (`AppColors.series`); null =
+  /// default (schema v4). Stored as a slot so light/dark pick their own step.
+  final int? colorIndex;
   const CategoryRow({
     required this.id,
     required this.name,
@@ -2444,6 +2470,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
     this.monthlyBudget,
     this.keywords,
     required this.sortOrder,
+    this.colorIndex,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2459,6 +2486,9 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       map['keywords'] = Variable<String>(keywords);
     }
     map['sort_order'] = Variable<int>(sortOrder);
+    if (!nullToAbsent || colorIndex != null) {
+      map['color_index'] = Variable<int>(colorIndex);
+    }
     return map;
   }
 
@@ -2475,6 +2505,9 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
           ? const Value.absent()
           : Value(keywords),
       sortOrder: Value(sortOrder),
+      colorIndex: colorIndex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(colorIndex),
     );
   }
 
@@ -2491,6 +2524,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       monthlyBudget: serializer.fromJson<int?>(json['monthlyBudget']),
       keywords: serializer.fromJson<String?>(json['keywords']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      colorIndex: serializer.fromJson<int?>(json['colorIndex']),
     );
   }
   @override
@@ -2504,6 +2538,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       'monthlyBudget': serializer.toJson<int?>(monthlyBudget),
       'keywords': serializer.toJson<String?>(keywords),
       'sortOrder': serializer.toJson<int>(sortOrder),
+      'colorIndex': serializer.toJson<int?>(colorIndex),
     };
   }
 
@@ -2515,6 +2550,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
     Value<int?> monthlyBudget = const Value.absent(),
     Value<String?> keywords = const Value.absent(),
     int? sortOrder,
+    Value<int?> colorIndex = const Value.absent(),
   }) => CategoryRow(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -2525,6 +2561,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
         : this.monthlyBudget,
     keywords: keywords.present ? keywords.value : this.keywords,
     sortOrder: sortOrder ?? this.sortOrder,
+    colorIndex: colorIndex.present ? colorIndex.value : this.colorIndex,
   );
   CategoryRow copyWithCompanion(CategoriesCompanion data) {
     return CategoryRow(
@@ -2537,6 +2574,9 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
           : this.monthlyBudget,
       keywords: data.keywords.present ? data.keywords.value : this.keywords,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      colorIndex: data.colorIndex.present
+          ? data.colorIndex.value
+          : this.colorIndex,
     );
   }
 
@@ -2549,7 +2589,8 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
           ..write('isIncome: $isIncome, ')
           ..write('monthlyBudget: $monthlyBudget, ')
           ..write('keywords: $keywords, ')
-          ..write('sortOrder: $sortOrder')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('colorIndex: $colorIndex')
           ..write(')'))
         .toString();
   }
@@ -2563,6 +2604,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
     monthlyBudget,
     keywords,
     sortOrder,
+    colorIndex,
   );
   @override
   bool operator ==(Object other) =>
@@ -2574,7 +2616,8 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
           other.isIncome == this.isIncome &&
           other.monthlyBudget == this.monthlyBudget &&
           other.keywords == this.keywords &&
-          other.sortOrder == this.sortOrder);
+          other.sortOrder == this.sortOrder &&
+          other.colorIndex == this.colorIndex);
 }
 
 class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
@@ -2585,6 +2628,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
   final Value<int?> monthlyBudget;
   final Value<String?> keywords;
   final Value<int> sortOrder;
+  final Value<int?> colorIndex;
   const CategoriesCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
@@ -2593,6 +2637,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     this.monthlyBudget = const Value.absent(),
     this.keywords = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.colorIndex = const Value.absent(),
   });
   CategoriesCompanion.insert({
     this.id = const Value.absent(),
@@ -2602,6 +2647,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     this.monthlyBudget = const Value.absent(),
     this.keywords = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.colorIndex = const Value.absent(),
   }) : name = Value(name);
   static Insertable<CategoryRow> custom({
     Expression<int>? id,
@@ -2611,6 +2657,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     Expression<int>? monthlyBudget,
     Expression<String>? keywords,
     Expression<int>? sortOrder,
+    Expression<int>? colorIndex,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -2620,6 +2667,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
       if (monthlyBudget != null) 'monthly_budget': monthlyBudget,
       if (keywords != null) 'keywords': keywords,
       if (sortOrder != null) 'sort_order': sortOrder,
+      if (colorIndex != null) 'color_index': colorIndex,
     });
   }
 
@@ -2631,6 +2679,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     Value<int?>? monthlyBudget,
     Value<String?>? keywords,
     Value<int>? sortOrder,
+    Value<int?>? colorIndex,
   }) {
     return CategoriesCompanion(
       id: id ?? this.id,
@@ -2640,6 +2689,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
       monthlyBudget: monthlyBudget ?? this.monthlyBudget,
       keywords: keywords ?? this.keywords,
       sortOrder: sortOrder ?? this.sortOrder,
+      colorIndex: colorIndex ?? this.colorIndex,
     );
   }
 
@@ -2667,6 +2717,9 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
+    if (colorIndex.present) {
+      map['color_index'] = Variable<int>(colorIndex.value);
+    }
     return map;
   }
 
@@ -2679,7 +2732,8 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
           ..write('isIncome: $isIncome, ')
           ..write('monthlyBudget: $monthlyBudget, ')
           ..write('keywords: $keywords, ')
-          ..write('sortOrder: $sortOrder')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('colorIndex: $colorIndex')
           ..write(')'))
         .toString();
   }
@@ -3332,6 +3386,17 @@ class $TransactionsTable extends Transactions
       'REFERENCES recurrings (id) ON DELETE SET NULL',
     ),
   );
+  static const VerificationMeta _transferIdMeta = const VerificationMeta(
+    'transferId',
+  );
+  @override
+  late final GeneratedColumn<int> transferId = GeneratedColumn<int>(
+    'transfer_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3341,6 +3406,7 @@ class $TransactionsTable extends Transactions
     note,
     at,
     recurringId,
+    transferId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3399,6 +3465,12 @@ class $TransactionsTable extends Transactions
         ),
       );
     }
+    if (data.containsKey('transfer_id')) {
+      context.handle(
+        _transferIdMeta,
+        transferId.isAcceptableOrUnknown(data['transfer_id']!, _transferIdMeta),
+      );
+    }
     return context;
   }
 
@@ -3436,6 +3508,10 @@ class $TransactionsTable extends Transactions
         DriftSqlType.int,
         data['${effectivePrefix}recurring_id'],
       ),
+      transferId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}transfer_id'],
+      ),
     );
   }
 
@@ -3455,6 +3531,10 @@ class TxnRow extends DataClass implements Insertable<TxnRow> {
   final String note;
   final DateTime at;
   final int? recurringId;
+
+  /// Both legs of a transfer between accounts share this id (the id of the
+  /// outgoing leg). Transfers are excluded from income/expense (schema v4).
+  final int? transferId;
   const TxnRow({
     required this.id,
     required this.amount,
@@ -3463,6 +3543,7 @@ class TxnRow extends DataClass implements Insertable<TxnRow> {
     required this.note,
     required this.at,
     this.recurringId,
+    this.transferId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3477,6 +3558,9 @@ class TxnRow extends DataClass implements Insertable<TxnRow> {
     map['at'] = Variable<DateTime>(at);
     if (!nullToAbsent || recurringId != null) {
       map['recurring_id'] = Variable<int>(recurringId);
+    }
+    if (!nullToAbsent || transferId != null) {
+      map['transfer_id'] = Variable<int>(transferId);
     }
     return map;
   }
@@ -3494,6 +3578,9 @@ class TxnRow extends DataClass implements Insertable<TxnRow> {
       recurringId: recurringId == null && nullToAbsent
           ? const Value.absent()
           : Value(recurringId),
+      transferId: transferId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(transferId),
     );
   }
 
@@ -3510,6 +3597,7 @@ class TxnRow extends DataClass implements Insertable<TxnRow> {
       note: serializer.fromJson<String>(json['note']),
       at: serializer.fromJson<DateTime>(json['at']),
       recurringId: serializer.fromJson<int?>(json['recurringId']),
+      transferId: serializer.fromJson<int?>(json['transferId']),
     );
   }
   @override
@@ -3523,6 +3611,7 @@ class TxnRow extends DataClass implements Insertable<TxnRow> {
       'note': serializer.toJson<String>(note),
       'at': serializer.toJson<DateTime>(at),
       'recurringId': serializer.toJson<int?>(recurringId),
+      'transferId': serializer.toJson<int?>(transferId),
     };
   }
 
@@ -3534,6 +3623,7 @@ class TxnRow extends DataClass implements Insertable<TxnRow> {
     String? note,
     DateTime? at,
     Value<int?> recurringId = const Value.absent(),
+    Value<int?> transferId = const Value.absent(),
   }) => TxnRow(
     id: id ?? this.id,
     amount: amount ?? this.amount,
@@ -3542,6 +3632,7 @@ class TxnRow extends DataClass implements Insertable<TxnRow> {
     note: note ?? this.note,
     at: at ?? this.at,
     recurringId: recurringId.present ? recurringId.value : this.recurringId,
+    transferId: transferId.present ? transferId.value : this.transferId,
   );
   TxnRow copyWithCompanion(TransactionsCompanion data) {
     return TxnRow(
@@ -3556,6 +3647,9 @@ class TxnRow extends DataClass implements Insertable<TxnRow> {
       recurringId: data.recurringId.present
           ? data.recurringId.value
           : this.recurringId,
+      transferId: data.transferId.present
+          ? data.transferId.value
+          : this.transferId,
     );
   }
 
@@ -3568,14 +3662,23 @@ class TxnRow extends DataClass implements Insertable<TxnRow> {
           ..write('categoryId: $categoryId, ')
           ..write('note: $note, ')
           ..write('at: $at, ')
-          ..write('recurringId: $recurringId')
+          ..write('recurringId: $recurringId, ')
+          ..write('transferId: $transferId')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, amount, accountId, categoryId, note, at, recurringId);
+  int get hashCode => Object.hash(
+    id,
+    amount,
+    accountId,
+    categoryId,
+    note,
+    at,
+    recurringId,
+    transferId,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3586,7 +3689,8 @@ class TxnRow extends DataClass implements Insertable<TxnRow> {
           other.categoryId == this.categoryId &&
           other.note == this.note &&
           other.at == this.at &&
-          other.recurringId == this.recurringId);
+          other.recurringId == this.recurringId &&
+          other.transferId == this.transferId);
 }
 
 class TransactionsCompanion extends UpdateCompanion<TxnRow> {
@@ -3597,6 +3701,7 @@ class TransactionsCompanion extends UpdateCompanion<TxnRow> {
   final Value<String> note;
   final Value<DateTime> at;
   final Value<int?> recurringId;
+  final Value<int?> transferId;
   const TransactionsCompanion({
     this.id = const Value.absent(),
     this.amount = const Value.absent(),
@@ -3605,6 +3710,7 @@ class TransactionsCompanion extends UpdateCompanion<TxnRow> {
     this.note = const Value.absent(),
     this.at = const Value.absent(),
     this.recurringId = const Value.absent(),
+    this.transferId = const Value.absent(),
   });
   TransactionsCompanion.insert({
     this.id = const Value.absent(),
@@ -3614,6 +3720,7 @@ class TransactionsCompanion extends UpdateCompanion<TxnRow> {
     this.note = const Value.absent(),
     required DateTime at,
     this.recurringId = const Value.absent(),
+    this.transferId = const Value.absent(),
   }) : amount = Value(amount),
        accountId = Value(accountId),
        at = Value(at);
@@ -3625,6 +3732,7 @@ class TransactionsCompanion extends UpdateCompanion<TxnRow> {
     Expression<String>? note,
     Expression<DateTime>? at,
     Expression<int>? recurringId,
+    Expression<int>? transferId,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3634,6 +3742,7 @@ class TransactionsCompanion extends UpdateCompanion<TxnRow> {
       if (note != null) 'note': note,
       if (at != null) 'at': at,
       if (recurringId != null) 'recurring_id': recurringId,
+      if (transferId != null) 'transfer_id': transferId,
     });
   }
 
@@ -3645,6 +3754,7 @@ class TransactionsCompanion extends UpdateCompanion<TxnRow> {
     Value<String>? note,
     Value<DateTime>? at,
     Value<int?>? recurringId,
+    Value<int?>? transferId,
   }) {
     return TransactionsCompanion(
       id: id ?? this.id,
@@ -3654,6 +3764,7 @@ class TransactionsCompanion extends UpdateCompanion<TxnRow> {
       note: note ?? this.note,
       at: at ?? this.at,
       recurringId: recurringId ?? this.recurringId,
+      transferId: transferId ?? this.transferId,
     );
   }
 
@@ -3681,6 +3792,9 @@ class TransactionsCompanion extends UpdateCompanion<TxnRow> {
     if (recurringId.present) {
       map['recurring_id'] = Variable<int>(recurringId.value);
     }
+    if (transferId.present) {
+      map['transfer_id'] = Variable<int>(transferId.value);
+    }
     return map;
   }
 
@@ -3693,7 +3807,8 @@ class TransactionsCompanion extends UpdateCompanion<TxnRow> {
           ..write('categoryId: $categoryId, ')
           ..write('note: $note, ')
           ..write('at: $at, ')
-          ..write('recurringId: $recurringId')
+          ..write('recurringId: $recurringId, ')
+          ..write('transferId: $transferId')
           ..write(')'))
         .toString();
   }
@@ -5386,6 +5501,7 @@ typedef $$CategoriesTableCreateCompanionBuilder = CategoriesCompanion Function({
   Value<int?> monthlyBudget,
   Value<String?> keywords,
   Value<int> sortOrder,
+  Value<int?> colorIndex,
 });
 typedef $$CategoriesTableUpdateCompanionBuilder = CategoriesCompanion Function({
   Value<int> id,
@@ -5395,6 +5511,7 @@ typedef $$CategoriesTableUpdateCompanionBuilder = CategoriesCompanion Function({
   Value<int?> monthlyBudget,
   Value<String?> keywords,
   Value<int> sortOrder,
+  Value<int?> colorIndex,
 });
 
 final class $$CategoriesTableReferences
@@ -5479,6 +5596,11 @@ class $$CategoriesTableFilterComposer
 
   ColumnFilters<int> get sortOrder => $composableBuilder(
     column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get colorIndex => $composableBuilder(
+    column: $table.colorIndex,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5576,6 +5698,11 @@ class $$CategoriesTableOrderingComposer
     column: $table.sortOrder,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get colorIndex => $composableBuilder(
+    column: $table.colorIndex,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CategoriesTableAnnotationComposer
@@ -5609,6 +5736,11 @@ class $$CategoriesTableAnnotationComposer
 
   GeneratedColumn<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<int> get colorIndex => $composableBuilder(
+    column: $table.colorIndex,
+    builder: (column) => column,
+  );
 
   Expression<T> recurringsRefs<T extends Object>(
     Expression<T> Function($$RecurringsTableAnnotationComposer a) f,
@@ -5696,6 +5828,7 @@ class $$CategoriesTableTableManager
                 Value<int?> monthlyBudget = const Value.absent(),
                 Value<String?> keywords = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<int?> colorIndex = const Value.absent(),
               }) => CategoriesCompanion(
                 id: id,
                 name: name,
@@ -5704,6 +5837,7 @@ class $$CategoriesTableTableManager
                 monthlyBudget: monthlyBudget,
                 keywords: keywords,
                 sortOrder: sortOrder,
+                colorIndex: colorIndex,
               ),
           createCompanionCallback:
               ({
@@ -5714,6 +5848,7 @@ class $$CategoriesTableTableManager
                 Value<int?> monthlyBudget = const Value.absent(),
                 Value<String?> keywords = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<int?> colorIndex = const Value.absent(),
               }) => CategoriesCompanion.insert(
                 id: id,
                 name: name,
@@ -5722,6 +5857,7 @@ class $$CategoriesTableTableManager
                 monthlyBudget: monthlyBudget,
                 keywords: keywords,
                 sortOrder: sortOrder,
+                colorIndex: colorIndex,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -6384,6 +6520,7 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       Value<String> note,
       required DateTime at,
       Value<int?> recurringId,
+      Value<int?> transferId,
     });
 typedef $$TransactionsTableUpdateCompanionBuilder =
     TransactionsCompanion Function({
@@ -6394,6 +6531,7 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<String> note,
       Value<DateTime> at,
       Value<int?> recurringId,
+      Value<int?> transferId,
     });
 
 final class $$TransactionsTableReferences
@@ -6478,6 +6616,11 @@ class $$TransactionsTableFilterComposer
 
   ColumnFilters<DateTime> get at => $composableBuilder(
     column: $table.at,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get transferId => $composableBuilder(
+    column: $table.transferId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6580,6 +6723,11 @@ class $$TransactionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get transferId => $composableBuilder(
+    column: $table.transferId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$AccountsTableOrderingComposer get accountId {
     final $$AccountsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -6670,6 +6818,11 @@ class $$TransactionsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get at =>
       $composableBuilder(column: $table.at, builder: (column) => column);
+
+  GeneratedColumn<int> get transferId => $composableBuilder(
+    column: $table.transferId,
+    builder: (column) => column,
+  );
 
   $$AccountsTableAnnotationComposer get accountId {
     final $$AccountsTableAnnotationComposer composer = $composerBuilder(
@@ -6780,6 +6933,7 @@ class $$TransactionsTableTableManager
                 Value<String> note = const Value.absent(),
                 Value<DateTime> at = const Value.absent(),
                 Value<int?> recurringId = const Value.absent(),
+                Value<int?> transferId = const Value.absent(),
               }) => TransactionsCompanion(
                 id: id,
                 amount: amount,
@@ -6788,6 +6942,7 @@ class $$TransactionsTableTableManager
                 note: note,
                 at: at,
                 recurringId: recurringId,
+                transferId: transferId,
               ),
           createCompanionCallback:
               ({
@@ -6798,6 +6953,7 @@ class $$TransactionsTableTableManager
                 Value<String> note = const Value.absent(),
                 required DateTime at,
                 Value<int?> recurringId = const Value.absent(),
+                Value<int?> transferId = const Value.absent(),
               }) => TransactionsCompanion.insert(
                 id: id,
                 amount: amount,
@@ -6806,6 +6962,7 @@ class $$TransactionsTableTableManager
                 note: note,
                 at: at,
                 recurringId: recurringId,
+                transferId: transferId,
               ),
           withReferenceMapper: (p0) => p0
               .map(

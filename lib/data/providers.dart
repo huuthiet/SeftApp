@@ -35,13 +35,45 @@ final habitsProvider = StreamProvider<List<Habit>>((ref) => ref.watch(habitRepos
 
 final accountsProvider = StreamProvider<List<Account>>((ref) => ref.watch(financeRepositoryProvider).watchAccounts());
 
+/// Including archived accounts (for the accounts screen).
+final allAccountsProvider =
+    StreamProvider<List<Account>>((ref) => ref.watch(financeRepositoryProvider).watchAccounts(includeArchived: true));
+
+final categoriesProvider = StreamProvider<List<TxnCategory>>((ref) => ref.watch(financeRepositoryProvider).watchCategories());
+
 final recentTxnsProvider = StreamProvider<List<Txn>>((ref) => ref.watch(financeRepositoryProvider).watchRecent());
 
-final monthSummaryProvider =
-    StreamProvider<MonthSummary>((ref) => ref.watch(financeRepositoryProvider).watchMonthSummary(DateTime.now()));
-
-final budgetsProvider = StreamProvider<List<Budget>>((ref) => ref.watch(financeRepositoryProvider).watchBudgets(DateTime.now()));
+final recurringsProvider = StreamProvider<List<Recurring>>((ref) => ref.watch(financeRepositoryProvider).watchRecurrings());
 
 final billsProvider = StreamProvider<List<Bill>>((ref) => ref.watch(financeRepositoryProvider).watchUpcomingBills());
 
 final spentTodayProvider = StreamProvider<int>((ref) => ref.watch(financeRepositoryProvider).watchSpentOn(today()));
+
+// ------------------------------------------------------------ by month
+
+/// Month shown on the finance screens (first day of the month).
+class SelectedMonth extends Notifier<DateTime> {
+  @override
+  DateTime build() => startOfMonth(DateTime.now());
+
+  void set(DateTime month) => state = startOfMonth(month);
+  void previous() => state = DateTime(state.year, state.month - 1);
+  void next() => state = DateTime(state.year, state.month + 1);
+}
+
+final selectedMonthProvider = NotifierProvider<SelectedMonth, DateTime>(SelectedMonth.new);
+
+/// Keys are the first day of a month.
+final monthSummaryProvider =
+    StreamProvider.family<MonthSummary, DateTime>((ref, month) => ref.watch(financeRepositoryProvider).watchMonthSummary(month));
+
+final budgetsProvider =
+    StreamProvider.family<List<Budget>, DateTime>((ref, month) => ref.watch(financeRepositoryProvider).watchBudgets(month));
+
+final monthTxnsProvider =
+    StreamProvider.family<List<Txn>, DateTime>((ref, month) => ref.watch(financeRepositoryProvider).watchTxns(month: month));
+
+/// (month, income?) → totals per category, largest first.
+final categoryTotalsProvider = StreamProvider.family<List<CategoryTotal>, (DateTime, bool)>(
+  (ref, key) => ref.watch(financeRepositoryProvider).watchCategoryTotals(key.$1, income: key.$2),
+);

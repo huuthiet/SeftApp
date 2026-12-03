@@ -20,6 +20,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.warningSoft,
     required this.danger,
     required this.dangerSoft,
+    required this.series,
   });
 
   final Color bg;
@@ -38,6 +39,13 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color danger;
   final Color dangerSoft;
 
+  /// Categorical palette (8 fixed slots, validated for CVD separation in both
+  /// modes). Used for category identity — always shown next to a text label.
+  final List<Color> series;
+
+  /// Category color for palette [slot]; null → [fallback].
+  Color seriesAt(int? slot, Color fallback) => slot == null || slot < 0 || slot >= series.length ? fallback : series[slot];
+
   static const light = AppColors(
     bg: Color(0xFFF6F5F2),
     surface: Color(0xFFFFFFFF),
@@ -54,6 +62,10 @@ class AppColors extends ThemeExtension<AppColors> {
     warningSoft: Color(0xFFFDEFD9),
     danger: Color(0xFFDC2626),
     dangerSoft: Color(0xFFFCE3E3),
+    series: [
+      Color(0xFF257DE0), Color(0xFFF47230), Color(0xFF00B894), Color(0xFFF2A600), //
+      Color(0xFFEE7FAC), Color(0xFF008A17), Color(0xFF6A4CE2), Color(0xFFEC4647),
+    ],
   );
 
   static const dark = AppColors(
@@ -72,6 +84,10 @@ class AppColors extends ThemeExtension<AppColors> {
     warningSoft: Color(0xFF3D2E10),
     danger: Color(0xFFF87171),
     dangerSoft: Color(0xFF401B1B),
+    series: [
+      Color(0xFF338CED), Color(0xFFE76624), Color(0xFF00A888), Color(0xFFD28E05), //
+      Color(0xFFE24D8B), Color(0xFF0AAC23), Color(0xFF9887EF), Color(0xFFEB6263),
+    ],
   );
 
   @override
@@ -91,6 +107,7 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? warningSoft,
     Color? danger,
     Color? dangerSoft,
+    List<Color>? series,
   }) {
     return AppColors(
       bg: bg ?? this.bg,
@@ -108,6 +125,7 @@ class AppColors extends ThemeExtension<AppColors> {
       warningSoft: warningSoft ?? this.warningSoft,
       danger: danger ?? this.danger,
       dangerSoft: dangerSoft ?? this.dangerSoft,
+      series: series ?? this.series,
     );
   }
 
@@ -131,6 +149,7 @@ class AppColors extends ThemeExtension<AppColors> {
       warningSoft: l(warningSoft, other.warningSoft),
       danger: l(danger, other.danger),
       dangerSoft: l(dangerSoft, other.dangerSoft),
+      series: [for (var i = 0; i < series.length; i++) l(series[i], other.series[i])],
     );
   }
 }

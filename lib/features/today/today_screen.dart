@@ -26,7 +26,7 @@ class TodayScreen extends ConsumerWidget {
         .where((h) => h.active && h.schedule.showOn(now))
         .toList();
     final spentToday = ref.watch(spentTodayProvider).value ?? 0;
-    final budgets = ref.watch(budgetsProvider).value ?? const [];
+    final budgets = ref.watch(budgetsProvider(DateTime(now.year, now.month))).value ?? const <Budget>[];
     final bills = ref.watch(billsProvider).value ?? const [];
     final taskRepo = ref.read(taskRepositoryProvider);
 
