@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/widgets/responsive.dart';
+import 'transitions.dart';
 import '../core/utils/dates.dart';
 import '../features/achievements/achievements_screen.dart';
 import '../features/calendar/calendar_screen.dart';
@@ -50,8 +51,10 @@ final appRouter = GoRouter(
   initialLocation: '/today',
   routes: [
     // The shell limits the tab content width itself.
-    StatefulShellRoute.indexedStack(
+    StatefulShellRoute(
       builder: (context, state, shell) => DailyMaintenance(child: AppShell(shell: shell)),
+      // Tabs slide in the direction of the tab, state kept per branch.
+      navigatorContainerBuilder: (context, shell, children) => TabSwitcher(index: shell.currentIndex, children: children),
       branches: [
         StatefulShellBranch(
           routes: [GoRoute(path: '/today', builder: (_, _) => const TodayScreen())],

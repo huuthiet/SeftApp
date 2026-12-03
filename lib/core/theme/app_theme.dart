@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/transitions.dart';
 import 'app_colors.dart';
 import 'app_typography.dart';
 
@@ -34,6 +35,15 @@ abstract final class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
+      // One smooth transition everywhere (see app/transitions.dart).
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: SmoothPageTransitionsBuilder(),
+        TargetPlatform.iOS: SmoothPageTransitionsBuilder(),
+        TargetPlatform.macOS: SmoothPageTransitionsBuilder(),
+        TargetPlatform.windows: SmoothPageTransitionsBuilder(),
+        TargetPlatform.linux: SmoothPageTransitionsBuilder(),
+        TargetPlatform.fuchsia: SmoothPageTransitionsBuilder(),
+      }),
       colorScheme: scheme,
       scaffoldBackgroundColor: c.bg,
       fontFamily: AppText.fontFamily,
