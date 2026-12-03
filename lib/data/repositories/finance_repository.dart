@@ -105,14 +105,17 @@ class FinanceRepository {
   }
 
   /// Income / expense of a month. Transfers between accounts are excluded.
-  Stream<MonthSummary> watchMonthSummary(DateTime month) {
+  Stream<MonthSummary> watchMonthSummary(DateTime month) => watchSummaryBetween(startOfMonth(month), startOfNextMonth(month));
+
+  /// Income / expense in [from, to). Transfers excluded.
+  Stream<MonthSummary> watchSummaryBetween(DateTime from, DateTime to) {
     final income = _t.amount.sum(filter: _t.amount.isBiggerThanValue(0));
     final expense = _t.amount.sum(filter: _t.amount.isSmallerThanValue(0));
     final q = _db.selectOnly(_t)
       ..addColumns([income, expense])
       ..where(_t.transferId.isNull() &
-          _t.at.isBiggerOrEqualValue(startOfMonth(month)) &
-          _t.at.isSmallerThanValue(startOfNextMonth(month)));
+          _t.at.isBiggerOrEqualValue(from) &
+          _t.at.isSmallerThanValue(to));
     return q.watchSingle().map((r) => MonthSummary(income: r.read(income) ?? 0, expense: r.read(expense) ?? 0));
   }
 
@@ -129,15 +132,34 @@ class FinanceRepository {
     return q.watchSingle().map((r) => -(r.read(sum) ?? 0));
   }
 
+  /// Spending (positive) per day in [from, to), transfers excluded.
+  Stream<Map<DateTime, int>> watchDailySpending(DateTime from, DateTime to) {
+    final q = _db.select(_t)
+      ..where((x) =>
+          x.transferId.isNull() & x.amount.isSmallerThanValue(0) & x.at.isBiggerOrEqualValue(from) & x.at.isSmallerThanValue(to));
+    return q.watch().map((rows) {
+      final out = <DateTime, int>{};
+      for (final r in rows) {
+        final d = dayOf(r.at);
+        out[d] = (out[d] ?? 0) - r.amount;
+      }
+      return out;
+    });
+  }
+
   /// Totals per category for a month (expense by default), largest first.
   /// Uncategorised transactions are grouped as "Chưa phân loại".
-  Stream<List<CategoryTotal>> watchCategoryTotals(DateTime month, {bool income = false}) => _db
+  Stream<List<CategoryTotal>> watchCategoryTotals(DateTime month, {bool income = false}) =>
+      watchCategoryTotalsBetween(startOfMonth(month), startOfNextMonth(month), income: income);
+
+  /// Totals per category in [from, to), largest first.
+  Stream<List<CategoryTotal>> watchCategoryTotalsBetween(DateTime from, DateTime to, {bool income = false}) => _db
       .customSelect(
         'SELECT t.category_id AS cid, c.name AS name, c.icon_key AS icon_key, c.color_index AS color_index, '
         'ABS(SUM(t.amount)) AS total FROM transactions t LEFT JOIN categories c ON c.id = t.category_id '
         'WHERE t.transfer_id IS NULL AND t.amount ${income ? '> 0' : '< 0'} AND t.at >= ?1 AND t.at < ?2 '
         'GROUP BY t.category_id ORDER BY total DESC',
-        variables: [Variable.withDateTime(startOfMonth(month)), Variable.withDateTime(startOfNextMonth(month))],
+        variables: [Variable.withDateTime(from), Variable.withDateTime(to)],
         readsFrom: {_t, _db.categories},
       )
       .watch()

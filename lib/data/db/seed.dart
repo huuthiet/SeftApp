@@ -130,5 +130,50 @@ abstract final class Seed {
           RecurringsCompanion.insert(name: 'Netflix', amount: -260000, categoryId: Value(cats['Cà phê & giải trí']), accountId: Value(accs['Ngân hàng']), nextDue: addDays(t, 3), autoRenew: const Value(true)),
           RecurringsCompanion.insert(name: 'Tiền nhà', amount: -5500000, categoryId: Value(cats['Nhà cửa & hoá đơn']), accountId: Value(accs['Ngân hàng']), nextDue: addDays(t, 8)),
         ]));
+
+    // Phase 2: 6 weeks of mood/energy (higher on exercise days), goals, events.
+    final hids = {for (final h in await db.select(db.habits).get()) h.name: h.id};
+    final exercise = {
+      for (final l in await (db.select(db.habitLogs)..where((x) => x.habitId.equals(hids['Tập thể dục']!))).get()) l.day,
+    };
+    await db.batch((b) {
+      for (var i = 42; i >= 1; i--) {
+        final d = addDays(t, -i);
+        if (rnd() < 0.15) continue; // some days not logged
+        final base = exercise.contains(d) ? 4 : 3;
+        final mood = (base + (rnd() < 0.3 ? -1 : 0) + (rnd() < 0.2 ? 1 : 0)).clamp(1, 5);
+        b.insert(db.dailyLogs, DailyLogsCompanion.insert(
+          day: d,
+          mood: Value(mood),
+          energy: Value((mood + (rnd() < 0.5 ? -1 : 0)).clamp(1, 5)),
+          grateful: Value(i % 5 == 0 ? 'Bữa tối cùng gia đình' : null),
+        ));
+      }
+      b.insertAll(db.goals, [
+        GoalsCompanion.insert(
+          title: 'Đọc sách 300 ngày năm nay',
+          why: const Value('Mỗi ngày một chút để không bị cuốn vào màn hình'),
+          kind: 'habit',
+          target: 300,
+          unit: const Value('ngày'),
+          startDate: DateTime(t.year),
+          deadline: Value(DateTime(t.year, 12, 31)),
+          habitId: Value(hids['Đọc sách']),
+        ),
+        GoalsCompanion.insert(
+          title: 'Quỹ dự phòng 50 triệu',
+          why: const Value('Đủ 6 tháng chi tiêu nếu có chuyện'),
+          kind: 'money',
+          target: 50000000,
+          startDate: DateTime(t.year),
+          deadline: Value(DateTime(t.year + 1, 6, 30)),
+          accountId: Value(accs['Tiết kiệm']),
+        ),
+      ]);
+      b.insertAll(db.events, [
+        EventsCompanion.insert(title: 'Cà phê với Minh', start: t.add(const Duration(hours: 15)), end: t.add(const Duration(hours: 16))),
+        EventsCompanion.insert(title: 'Sinh nhật mẹ', start: addDays(t, 2), end: addDays(t, 3), allDay: const Value(true)),
+      ]);
+    });
   }
 }

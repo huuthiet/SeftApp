@@ -9,6 +9,17 @@ String formatVnd(int amount, {bool signed = false}) {
   return amount > 0 ? '+$body' : '−$body';
 }
 
+/// 1.500.000 → "1,5tr"; 850000 → "850k".
+String compactVnd(int v) {
+  if (v < 0) return '−${compactVnd(-v)}';
+  if (v >= 1000000) {
+    final m = v / 1000000;
+    return '${m == m.roundToDouble() ? m.toStringAsFixed(0) : m.toStringAsFixed(1).replaceAll('.', ',')}tr';
+  }
+  if (v >= 1000) return '${(v / 1000).round()}k';
+  return '$v';
+}
+
 const _weekdays = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
 const weekdayShort = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 

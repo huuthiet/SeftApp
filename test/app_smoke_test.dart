@@ -42,8 +42,13 @@ void main() {
       child: const SeftApp(),
     ));
     await settle();
+    expect(find.text('Hôm nay bạn thế nào?'), findsOneWidget);
+    expect(find.text('Cà phê với Minh'), findsOneWidget); // demo event today
+    // Tasks sit below the mood card, events and goals now.
+    await tester.scrollUntilVisible(find.text('Gọi điện cho mẹ'), 300, scrollable: find.byType(Scrollable).first);
     expect(find.text('Việc cần làm'), findsOneWidget);
-    expect(find.text('Gọi điện cho mẹ'), findsOneWidget); // from DB demo seed
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 3000));
+    await settle();
 
     // Overdue demo task was rolled to today on launch.
     final rolled = await tester.runAsync(
@@ -178,7 +183,14 @@ void main() {
     // Settings: dark theme, then turn on the PIN lock.
     await tester.tap(find.text('Hôm nay').last);
     await settle();
-    await tester.tap(find.byIcon(Icons.settings_outlined));
+    // Today: one-tap mood, then Settings through the "Tất cả" hub.
+    await tester.tap(find.bySemanticsLabel('Tâm trạng: Vui'));
+    await settle();
+    final logs = await tester.runAsync(() => db.select(db.dailyLogs).get());
+    expect(logs!.where((l) => l.mood == 4), isNotEmpty);
+    await tester.tap(find.byIcon(Icons.apps_rounded));
+    await settle();
+    await tester.tap(find.text('Cài đặt'));
     await settle();
     expect(find.text('Cài đặt'), findsOneWidget);
     await tester.tap(find.text('Tối'));

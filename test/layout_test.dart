@@ -37,6 +37,16 @@ const _routes = [
   '/habit/1',
   '/habit/new',
   '/txn/new',
+  '/more',
+  '/calendar',
+  '/goals',
+  '/goal/new',
+  '/goal/1',
+  '/journal',
+  '/journal/2026-12-01',
+  '/review',
+  '/review?kind=month',
+  '/insights',
 ];
 
 class _Variant {
@@ -120,20 +130,31 @@ void main() {
         };
         addTearDown(() => FlutterError.onError = original);
 
+        Future<void> shot(String name) async {
+          if (!_shots) return;
+          final image = await tester.runAsync(() async {
+            final ro = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+            final img = await ro.toImage(pixelRatio: 1);
+            return (await img.toByteData(format: ui.ImageByteFormat.png))!;
+          });
+          File('build/screens/$name.png')
+            ..createSync(recursive: true)
+            ..writeAsBytesSync(image!.buffer.asUint8List());
+        }
+
         for (final route in _routes) {
           current = route;
-          if (!demo && (route.startsWith('/task/') || route.startsWith('/habit/') && route != '/habit/new')) continue;
+          if (!demo && (route.startsWith('/task/') || route == '/goal/1' || route.startsWith('/habit/') && route != '/habit/new')) continue;
           appRouter.go(route);
           await settle();
-          if (_shots) {
-            final name = '$label${route.replaceAll('/', '_')}';
-            final image = await tester.runAsync(() async {
-              final ro = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-              final img = await ro.toImage(pixelRatio: 1);
-              return (await img.toByteData(format: ui.ImageByteFormat.png))!;
-            });
-            final file = File('build/screens/$name.png')..createSync(recursive: true);
-            file.writeAsBytesSync(image!.buffer.asUint8List());
+          await shot('$label${route.replaceAll(RegExp('[/?=]'), '_')}');
+          // The calendar's week and day (timeline) views.
+          if (route == '/calendar') {
+            for (final view in ['Tuần', 'Ngày']) {
+              await tester.tap(find.text(view));
+              await settle();
+              await shot('${label}_calendar_$view');
+            }
           }
         }
 

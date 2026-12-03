@@ -98,6 +98,8 @@ class ReminderService {
             channelDescription: 'Nhắc thói quen chưa xong theo giờ đã đặt'),
         ReminderChannel.bills => const AndroidNotificationDetails('bills', 'Hoá đơn',
             channelDescription: 'Hoá đơn và khoản định kỳ sắp đến hạn'),
+        ReminderChannel.review => const AndroidNotificationDetails('review', 'Review',
+            channelDescription: 'Nhắc review tuần (tối Chủ nhật) và tháng'),
       };
 }
 

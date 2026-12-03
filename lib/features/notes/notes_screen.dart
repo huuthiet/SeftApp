@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,6 +26,7 @@ class NotesScreen extends ConsumerStatefulWidget {
 
 class _NotesScreenState extends ConsumerState<NotesScreen> {
   String _query = '';
+  String? _tag;
 
   /// Swiped-away rows, hidden until the DB stream catches up.
   final Set<int> _hidden = {};
@@ -34,7 +36,8 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
     final c = context.colors;
     final all = (ref.watch(notesProvider).value ?? const <Note>[]).where((n) => !_hidden.contains(n.id)).toList();
     final q = foldVi(_query.trim());
-    final notes = q.isEmpty ? all : all.where((n) => foldVi(n.body).contains(q)).toList();
+    final tags = {for (final n in all) ...n.tags}.toList()..sort();
+    final notes = all.where((n) => q.isEmpty || foldVi(n.body).contains(q)).where((n) => _tag == null || n.tags.contains(_tag)).toList();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Ghi chú')),
@@ -57,6 +60,22 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
             ),
             const SizedBox(height: 12),
           ],
+          if (tags.isNotEmpty) ...[
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final t in tags)
+                  FilterChip(
+                    label: Text('#$t'),
+                    selected: _tag == t,
+                    showCheckmark: false,
+                    onSelected: (on) => setState(() => _tag = on ? t : null),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           if (notes.isEmpty)
             all.isEmpty
                 ? const EmptyState(
@@ -73,16 +92,23 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
                 alignment: Alignment.centerRight,
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 decoration: BoxDecoration(color: c.dangerSoft, borderRadius: BorderRadius.circular(AppRadius.md)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.delete_outline_rounded, color: c.danger),
-                  const SizedBox(width: 6),
-                  Text('Xoá', style: AppText.label.copyWith(color: c.danger)),
-                ]),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.delete_outline_rounded, color: c.danger),
+                    const SizedBox(width: 6),
+                    Text('Xoá', style: AppText.label.copyWith(color: c.danger)),
+                  ],
+                ),
               ),
               onDismissed: (_) async {
                 setState(() => _hidden.add(n.id));
-                await NoteActions.delete(context, ref.read(noteRepositoryProvider), n.id,
-                    onRestored: () => mounted ? setState(() => _hidden.remove(n.id)) : null);
+                await NoteActions.delete(
+                  context,
+                  ref.read(noteRepositoryProvider),
+                  n.id,
+                  onRestored: () => mounted ? setState(() => _hidden.remove(n.id)) : null,
+                );
               },
               child: _NoteCard(note: n, onTap: () => context.push('/note/${n.id}')),
             ),
@@ -104,24 +130,42 @@ class _NoteCard extends StatelessWidget {
     final c = context.colors;
     return AppCard(
       onTap: onTap,
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(note.title.isEmpty ? '(Trống)' : note.title,
-                maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.bodyMedium.copyWith(color: c.text)),
-            if (note.preview.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(note.preview, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.body.copyWith(color: c.textMuted)),
-            ],
-            const SizedBox(height: 6),
-            Text(_stamp(note.updatedAt), style: AppText.caption.copyWith(color: c.textMuted)),
-          ]),
-        ),
-        if (note.pinned) ...[
-          const SizedBox(width: 8),
-          Semantics(label: 'Đã ghim', child: Icon(Icons.push_pin_rounded, size: 18, color: c.primary)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  note.title.isEmpty ? '(Trống)' : note.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.bodyMedium.copyWith(color: c.text),
+                ),
+                if (note.preview.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    note.preview,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.body.copyWith(color: c.textMuted),
+                  ),
+                ],
+                const SizedBox(height: 6),
+                Text(_stamp(note.updatedAt), style: AppText.caption.copyWith(color: c.textMuted)),
+              ],
+            ),
+          ),
+          if (note.pinned) ...[
+            const SizedBox(width: 8),
+            Semantics(
+              label: 'Đã ghim',
+              child: Icon(Icons.push_pin_rounded, size: 18, color: c.primary),
+            ),
+          ],
         ],
-      ]),
+      ),
     );
   }
 
@@ -134,16 +178,18 @@ abstract final class NoteActions {
     final messenger = ScaffoldMessenger.of(context);
     final row = await repo.delete(id);
     if (row == null) return;
-    messenger.showSnackBar(SnackBar(
-      content: const Text('Đã xoá ghi chú'),
-      action: SnackBarAction(
-        label: 'Hoàn tác',
-        onPressed: () async {
-          await repo.restore(row);
-          onRestored?.call();
-        },
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Đã xoá ghi chú'),
+        action: SnackBarAction(
+          label: 'Hoàn tác',
+          onPressed: () async {
+            await repo.restore(row);
+            onRestored?.call();
+          },
+        ),
       ),
-    ));
+    );
   }
 }
 
@@ -163,6 +209,9 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen> {
   int? _id;
   Note? _note;
   bool _loading = true;
+
+  /// Existing notes open rendered; tap "Sửa" (or the text) to edit.
+  late bool _editing = widget.id == null;
   bool _dirty = false;
   bool _deleted = false;
   Timer? _debounce;
@@ -262,6 +311,11 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen> {
         title: Text(widget.id == null ? 'Ghi chú mới' : 'Ghi chú'),
         actions: [
           IconButton(
+            tooltip: _editing ? 'Xem' : 'Sửa',
+            icon: Icon(_editing ? Icons.visibility_outlined : Icons.edit_outlined),
+            onPressed: () => setState(() => _editing = !_editing),
+          ),
+          IconButton(
             tooltip: pinned ? 'Bỏ ghim' : 'Ghim lên đầu',
             icon: Icon(pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined),
             onPressed: _togglePin,
@@ -280,35 +334,66 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen> {
           ? const SizedBox.shrink()
           : Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                if (_note != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      'Tạo ${formatDayInSentence(_note!.createdAt)} · ${formatTime(_note!.createdAt)}',
-                      style: AppText.caption.copyWith(color: c.textMuted),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_note != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        'Tạo ${formatDayInSentence(_note!.createdAt)} · ${formatTime(_note!.createdAt)}',
+                        style: AppText.caption.copyWith(color: c.textMuted),
+                      ),
                     ),
-                  ),
-                Expanded(
-                  child: TextField(
-                    controller: _controller,
-                    autofocus: widget.id == null,
-                    onChanged: _onChanged,
-                    maxLines: null,
-                    expands: true,
-                    textAlignVertical: TextAlignVertical.top,
-                    keyboardType: TextInputType.multiline,
-                    style: AppText.body.copyWith(color: c.text, height: 1.5),
-                    decoration: const InputDecoration(
-                      hintText: 'Dòng đầu là tiêu đề…',
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
+                  if (!_editing)
+                    Expanded(
+                      child: GestureDetector(
+                        onDoubleTap: () => setState(() => _editing = true),
+                        child: _controller.text.trim().isEmpty
+                            ? Text('Trống — bấm ✎ để viết', style: AppText.body.copyWith(color: c.textMuted))
+                            : Markdown(
+                                data: _controller.text,
+                                padding: EdgeInsets.zero,
+                                selectable: true,
+                                softLineBreak: true,
+                                styleSheet: MarkdownStyleSheet(
+                                  p: AppText.body.copyWith(color: c.text, height: 1.5),
+                                  h1: AppText.title.copyWith(color: c.text),
+                                  h2: AppText.headline.copyWith(color: c.text),
+                                  h3: AppText.bodyMedium.copyWith(color: c.text),
+                                  listBullet: AppText.body.copyWith(color: c.text),
+                                  code: AppText.body.copyWith(color: c.text, backgroundColor: c.surface2, fontFamily: 'monospace'),
+                                  blockquoteDecoration: BoxDecoration(
+                                    color: c.surface2,
+                                    border: Border(left: BorderSide(color: c.primary, width: 3)),
+                                  ),
+                                ),
+                              ),
+                      ),
+                    )
+                  else
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        autofocus: true,
+                        onChanged: _onChanged,
+                        maxLines: null,
+                        expands: true,
+                        textAlignVertical: TextAlignVertical.top,
+                        keyboardType: TextInputType.multiline,
+                        style: AppText.body.copyWith(color: c.text, height: 1.5),
+                        decoration: const InputDecoration(
+                          hintText:
+                              'Dòng đầu là tiêu đề…\n\nHỗ trợ Markdown: # tiêu đề, **đậm**, - danh sách, - [ ] việc. Gắn #tag để lọc.',
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ]),
+                ],
+              ),
             ),
     );
   }

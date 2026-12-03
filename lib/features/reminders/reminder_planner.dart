@@ -9,7 +9,7 @@ import '../../core/utils/format.dart';
 import '../../data/models.dart';
 import '../../data/settings.dart';
 
-enum ReminderChannel { tasks, habits, bills }
+enum ReminderChannel { tasks, habits, bills, review }
 
 class PlannedReminder {
   const PlannedReminder({required this.at, required this.channel, required this.title, required this.body, required this.route});
@@ -117,6 +117,33 @@ abstract final class ReminderPlanner {
           body: r.autoRenew ? 'Tự động ghi $dayText' : 'Đến hạn $dayText',
           route: '/finance/recurring',
         ));
+      }
+    }
+
+    // Review: Sunday evening (week) and the month's last evening.
+    if (settings.reviewReminder) {
+      for (var i = 0; i < days; i++) {
+        final day = addDays(t0, i);
+        final when = at(day, 20 * 60);
+        if (!when.isAfter(now)) continue;
+        if (day.weekday == DateTime.sunday) {
+          out.add(PlannedReminder(
+            at: when,
+            channel: ReminderChannel.review,
+            title: 'Review tuần',
+            body: 'Nhìn lại tuần này và chọn ưu tiên tuần tới',
+            route: '/review',
+          ));
+        }
+        if (addDays(day, 1).month != day.month) {
+          out.add(PlannedReminder(
+            at: when.add(const Duration(minutes: 1)),
+            channel: ReminderChannel.review,
+            title: 'Review tháng ${day.month}',
+            body: 'Tổng kết tháng: việc, thói quen, chi tiêu, tâm trạng',
+            route: '/review?kind=month',
+          ));
+        }
       }
     }
 

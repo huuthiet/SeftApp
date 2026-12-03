@@ -8,7 +8,7 @@ export 'tables.dart';
 
 part 'database.g.dart';
 
-@DriftDatabase(tables: [Tasks, Habits, HabitLogs, Accounts, Categories, Transactions, Recurrings, Notes])
+@DriftDatabase(tables: [Tasks, Habits, HabitLogs, Accounts, Categories, Transactions, Recurrings, Notes, Goals, DailyLogs, Events, Reviews])
 class AppDatabase extends _$AppDatabase {
   /// [executor] lets tests pass an in-memory database.
   /// [seedDemoData] fills sample tasks/habits/transactions on first creation.
@@ -27,11 +27,12 @@ class AppDatabase extends _$AppDatabase {
   /// v1: initial schema · v2: `tasks.parent_id` (subtasks) ·
   /// v3: `habits.paused_at` · v4: `categories.color_index`,
   /// `transactions.transfer_id` · v5: `notes` table (old "#ghi-chú" tasks
-  /// are moved into it) · v6: `habits.reminder_minutes`.
+  /// are moved into it) · v6: `habits.reminder_minutes` · v7: goals,
+  /// daily_logs, events, reviews, `tasks.duration_minutes`.
   /// When bumping: dump the schema first (`dart run drift_dev schema dump
   /// lib/data/db/database.dart drift_schemas/`) and add a migration test.
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -64,6 +65,13 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 6) {
             await m.addColumn(habits, habits.reminderMinutes);
+          }
+          if (from < 7) {
+            await m.addColumn(tasks, tasks.durationMinutes);
+            await m.createTable(goals);
+            await m.createTable(dailyLogs);
+            await m.createTable(events);
+            await m.createTable(reviews);
           }
         },
         beforeOpen: (details) async {

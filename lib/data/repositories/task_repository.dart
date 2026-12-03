@@ -106,6 +106,10 @@ class TaskRepository {
         ),
       );
 
+  /// Places the task in a calendar time block.
+  Future<void> setTimeBlock(int id, DateTime start, {int? minutes}) =>
+      _write(id, TasksCompanion(due: Value(start), hasTime: const Value(true), durationMinutes: Value(minutes)));
+
   Future<void> setPriority(int id, Priority p) => _write(id, TasksCompanion(priority: Value(priorityToInt(p))));
 
   Future<void> setTags(int id, List<String> tags) => _write(id, TasksCompanion(tags: Value(tags)));
@@ -263,5 +267,6 @@ class TaskRepository {
         parentId: r.parentId,
         subtasks: subtasks,
         createdAt: r.createdAt,
+        durationMinutes: r.durationMinutes,
       );
 }

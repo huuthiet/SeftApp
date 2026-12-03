@@ -24,7 +24,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 6);
+    await verifier.migrateAndValidate(db, 7);
 
     final rows = await db.select(db.tasks).get();
     expect(rows.single.title, 'Việc cũ');
@@ -49,7 +49,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 6);
+    await verifier.migrateAndValidate(db, 7);
     final h = await db.select(db.habits).getSingle();
     expect([h.name, h.target, h.unit, h.pausedAt], ['Uống nước', 8, 'ly', null]);
     expect(await db.select(db.habitLogs).get(), hasLength(1));
@@ -69,7 +69,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 6);
+    await verifier.migrateAndValidate(db, 7);
     final c = await db.select(db.categories).getSingle();
     expect([c.name, c.colorIndex], ['Ăn uống', null]);
     final t = await db.select(db.transactions).getSingle();
@@ -90,7 +90,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 6);
+    await verifier.migrateAndValidate(db, 7);
     final notes = await (db.select(db.notes)..orderBy([(n) => OrderingTerm.asc(n.id)])).get();
     expect(notes.map((n) => n.body), ['Ý tưởng app', 'Sách hay\nAtomic Habits']);
     expect(notes.first.createdAt, DateTime.fromMillisecondsSinceEpoch(1764633600 * 1000));
@@ -109,7 +109,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 6);
+    await verifier.migrateAndValidate(db, 7);
     final h = await db.select(db.habits).getSingle();
     expect([h.name, h.reminderMinutes], ['Đọc sách', null]);
     await (db.update(db.habits)..where((x) => x.id.equals(1))).write(const HabitsCompanion(reminderMinutes: Value(1200)));
@@ -118,10 +118,29 @@ void main() {
     await db.close();
   });
 
+  test('v6 -> v7 adds phase-2 tables and tasks.duration_minutes', () async {
+    final schema = await verifier.schemaAt(6);
+    final old = GeneratedHelper().databaseForVersion(schema.newConnection(), 6);
+    await old.customStatement(
+      "INSERT INTO tasks (title, has_time, tags, priority, postponed_count, created_at) VALUES ('Họp', 1, '[]', 0, 0, 1764633600)",
+    );
+    await old.close();
+
+    final db = AppDatabase(executor: schema.newConnection());
+    await verifier.migrateAndValidate(db, 7);
+    final t = await db.select(db.tasks).getSingle();
+    expect([t.title, t.durationMinutes], ['Họp', null]);
+    await db.into(db.goals).insert(GoalsCompanion.insert(title: 'G', kind: 'manual', target: 1, startDate: DateTime(2026)));
+    await db.into(db.dailyLogs).insert(DailyLogsCompanion.insert(day: DateTime(2026, 12, 3), mood: const Value(4)));
+    expect(await db.select(db.goals).get(), hasLength(1));
+    expect((await db.select(db.dailyLogs).getSingle()).mood, 4);
+    await db.close();
+  });
+
   test('v1 -> latest in one go', () async {
     final schema = await verifier.schemaAt(1);
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 6);
+    await verifier.migrateAndValidate(db, 7);
     await db.close();
   });
 }

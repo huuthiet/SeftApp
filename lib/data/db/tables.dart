@@ -44,6 +44,9 @@ class Tasks extends Table {
 
   /// Parent task for subtasks (schema v2). Deleting a parent deletes its subtasks.
   IntColumn get parentId => integer().nullable().references(Tasks, #id, onDelete: KeyAction.cascade)();
+
+  /// Length of the time block in the calendar (schema v7); null = 30 min.
+  IntColumn get durationMinutes => integer().nullable()();
 }
 
 // ---------------------------------------------------------------------------
@@ -175,4 +178,85 @@ class Notes extends Table {
   BoolColumn get pinned => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2 (schema v7): goals, daily log, calendar events, reviews
+// ---------------------------------------------------------------------------
+
+/// A goal measured by a habit, tasks with a tag, an account balance, or
+/// manual updates. See `GoalProgress`.
+@DataClassName('GoalRow')
+class Goals extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get title => text()();
+
+  /// "Why this matters" — shown again when falling behind.
+  TextColumn get why => text().nullable()();
+
+  /// "habit" | "task" | "money" | "manual".
+  TextColumn get kind => text()();
+  IntColumn get target => integer()();
+  TextColumn get unit => text().withDefault(const Constant(''))();
+  DateTimeColumn get startDate => dateTime()();
+  DateTimeColumn get deadline => dateTime().nullable()();
+
+  IntColumn get habitId => integer().nullable().references(Habits, #id, onDelete: KeyAction.setNull)();
+
+  /// For habit goals: "days" (done days) or "sum" (sum of logged values).
+  TextColumn get habitMeasure => text().withDefault(const Constant('days'))();
+
+  /// For task goals: completed tasks carrying this tag.
+  TextColumn get tag => text().nullable()();
+  IntColumn get accountId => integer().nullable().references(Accounts, #id, onDelete: KeyAction.setNull)();
+  IntColumn get manualValue => integer().withDefault(const Constant(0))();
+  BoolColumn get archived => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// One row per day: mood & energy (1–5) and the journal.
+@DataClassName('DailyLogRow')
+class DailyLogs extends Table {
+  /// Local midnight.
+  DateTimeColumn get day => dateTime()();
+  IntColumn get mood => integer().nullable()();
+  IntColumn get energy => integer().nullable()();
+  TextColumn get grateful => text().nullable()();
+  TextColumn get wentWell => text().nullable()();
+  TextColumn get improve => text().nullable()();
+  TextColumn get journal => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {day};
+}
+
+/// Local calendar events.
+@DataClassName('EventRow')
+class Events extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get title => text()();
+  DateTimeColumn get start => dateTime()();
+  DateTimeColumn get end => dateTime()();
+  BoolColumn get allDay => boolean().withDefault(const Constant(false))();
+  TextColumn get note => text().nullable()();
+}
+
+/// Weekly / monthly review answers (numbers are computed live).
+@DataClassName('ReviewRow')
+class Reviews extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// "week" | "month".
+  TextColumn get kind => text()();
+  DateTimeColumn get periodStart => dateTime()();
+  TextColumn get good => text().withDefault(const Constant(''))();
+  TextColumn get bad => text().withDefault(const Constant(''))();
+  TextColumn get next => text().withDefault(const Constant(''))();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {kind, periodStart},
+      ];
 }

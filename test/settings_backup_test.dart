@@ -84,8 +84,8 @@ void main() {
       expect(summary.count('notes'), 1);
 
       for (final t in BackupService.tables) {
-        final a = await db.customSelect('SELECT * FROM $t ORDER BY id').get();
-        final b = await other.customSelect('SELECT * FROM $t ORDER BY id').get();
+        final a = await db.customSelect('SELECT * FROM $t ORDER BY rowid').get();
+        final b = await other.customSelect('SELECT * FROM $t ORDER BY rowid').get();
         expect(b.map((r) => r.data), a.map((r) => r.data), reason: t);
       }
       // Typed reads still work after a raw restore.

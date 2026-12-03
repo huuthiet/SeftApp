@@ -117,6 +117,13 @@ class SettingsScreen extends ConsumerWidget {
                   onChanged: (m) => notifier.update((x) => x.copyWith(billMinutes: m)),
                 ),
               ],
+              const _Divider(),
+              SwitchListTile(
+                title: const Text('Nhắc review'),
+                subtitle: const Text('Tối Chủ nhật 20:00 và tối cuối tháng'),
+                value: s.reviewReminder,
+                onChanged: (v) => notifier.update((x) => x.copyWith(reviewReminder: v)),
+              ),
             ],
           ]),
 

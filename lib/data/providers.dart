@@ -3,11 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/utils/dates.dart';
 import 'db/database.dart';
+import 'goals.dart';
+import 'insights.dart';
 import 'models.dart';
 import 'repositories/finance_repository.dart';
 import 'repositories/habit_repository.dart';
 import 'repositories/note_repository.dart';
+import 'repositories/phase2_repository.dart';
 import 'repositories/task_repository.dart';
+import 'review.dart';
 
 /// The single database instance. Overridden in tests with an in-memory DB.
 /// Debug builds seed demo data on first creation; release builds start clean.
@@ -94,4 +98,52 @@ final monthTxnsProvider =
 /// (month, income?) → totals per category, largest first.
 final categoryTotalsProvider = StreamProvider.family<List<CategoryTotal>, (DateTime, bool)>(
   (ref, key) => ref.watch(financeRepositoryProvider).watchCategoryTotals(key.$1, income: key.$2),
+);
+
+// ------------------------------------------------------------ phase 2
+
+final goalRepositoryProvider = Provider((ref) => GoalRepository(ref.watch(databaseProvider)));
+final journalRepositoryProvider = Provider((ref) => JournalRepository(ref.watch(databaseProvider)));
+final eventRepositoryProvider = Provider((ref) => EventRepository(ref.watch(databaseProvider)));
+final reviewRepositoryProvider = Provider((ref) => ReviewRepository(ref.watch(databaseProvider)));
+
+final goalsProvider = StreamProvider<List<Goal>>((ref) => ref.watch(goalRepositoryProvider).watchAll());
+
+/// Every goal with its live progress (habits, tasks and balances included).
+final goalProgressProvider = Provider<List<GoalProgress>>((ref) {
+  final goals = ref.watch(goalsProvider).value ?? const <Goal>[];
+  final habits = ref.watch(habitsProvider).value ?? const <Habit>[];
+  final tasks = ref.watch(tasksProvider).value ?? const <Task>[];
+  final accounts = ref.watch(allAccountsProvider).value ?? const <Account>[];
+  final now = DateTime.now();
+  return [for (final g in goals) GoalProgress.of(g, now: now, habits: habits, tasks: tasks, accounts: accounts)];
+});
+
+/// Daily mood / energy / journal, newest first.
+final dailyLogsProvider = StreamProvider<List<DailyLog>>((ref) => ref.watch(journalRepositoryProvider).watchAll());
+
+final todayLogProvider = Provider<DailyLog?>((ref) {
+  final t = today();
+  return ref.watch(dailyLogsProvider).value?.where((l) => l.day == t).firstOrNull;
+});
+
+/// Events overlapping [from, to).
+final eventsProvider = StreamProvider.family<List<CalendarEvent>, (DateTime, DateTime)>(
+  (ref, range) => ref.watch(eventRepositoryProvider).watchRange(range.$1, range.$2),
+);
+
+/// Spending per day in [from, to).
+final dailySpendingProvider = StreamProvider.family<Map<DateTime, int>, (DateTime, DateTime)>(
+  (ref, range) => ref.watch(financeRepositoryProvider).watchDailySpending(range.$1, range.$2),
+);
+
+final reviewNotesProvider =
+    StreamProvider.family<ReviewNotes, ReviewPeriod>((ref, p) => ref.watch(reviewRepositoryProvider).watch(p));
+
+/// Income / expense and top spending categories in [from, to).
+final summaryBetweenProvider = StreamProvider.family<MonthSummary, (DateTime, DateTime)>(
+  (ref, r) => ref.watch(financeRepositoryProvider).watchSummaryBetween(r.$1, r.$2),
+);
+final categoryTotalsBetweenProvider = StreamProvider.family<List<CategoryTotal>, (DateTime, DateTime)>(
+  (ref, r) => ref.watch(financeRepositoryProvider).watchCategoryTotalsBetween(r.$1, r.$2),
 );

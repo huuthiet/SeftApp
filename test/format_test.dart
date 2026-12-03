@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seft_app/core/utils/format.dart';
-import 'package:seft_app/features/finance/finance_screen.dart' show compactVnd;
 import 'package:seft_app/features/finance/finance_widgets.dart' show parseVnd;
 
 void main() {

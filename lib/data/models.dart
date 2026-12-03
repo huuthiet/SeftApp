@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'habit_schedule.dart';
 import 'icon_registry.dart';
+import 'note_text.dart';
 
 export 'habit_schedule.dart';
 
@@ -38,6 +39,7 @@ class Task {
     this.parentId,
     this.subtasks = const [],
     this.createdAt,
+    this.durationMinutes,
   });
 
   final int id;
@@ -58,6 +60,10 @@ class Task {
   /// Subtasks (only filled for top-level tasks), oldest first.
   final List<Task> subtasks;
   final DateTime? createdAt;
+
+  /// Calendar time-block length; null = 30 minutes.
+  final int? durationMinutes;
+  int get blockMinutes => durationMinutes ?? 30;
 
   bool get done => completedAt != null;
   bool get recurring => recurrence != null;
@@ -326,12 +332,15 @@ class Note {
   final DateTime createdAt;
   final DateTime updatedAt;
 
-  /// First non-empty line.
-  String get title => body.split('\n').map((l) => l.trim()).firstWhere((l) => l.isNotEmpty, orElse: () => '');
+  /// First non-empty line, without Markdown marks.
+  String get title => plainLine(body.split('\n').map((l) => l.trim()).firstWhere((l) => l.isNotEmpty, orElse: () => ''));
 
-  /// Everything after the title line, trimmed.
+  /// Everything after the title line, as plain text.
   String get preview {
     final lines = body.trim().split('\n');
-    return lines.length < 2 ? '' : lines.skip(1).join('\n').trim();
+    return lines.length < 2 ? '' : lines.skip(1).map(plainLine).where((l) => l.isNotEmpty).join('\n').trim();
   }
+
+  /// `#tags` in the body, lower-cased.
+  List<String> get tags => noteTags(body);
 }

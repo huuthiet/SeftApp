@@ -24,6 +24,7 @@ class AppSettings {
     this.billReminders = true,
     this.billDaysBefore = 1,
     this.billMinutes = 9 * 60,
+    this.reviewReminder = true,
     this.pinHash,
     this.pinSalt,
     this.pinLength = 4,
@@ -49,6 +50,9 @@ class AppSettings {
   final bool billReminders;
   final int billDaysBefore;
   final int billMinutes;
+
+  /// Sunday 20:00 (weekly) and last day of the month 20:00 (monthly).
+  final bool reviewReminder;
 
   // App lock. Locked when a PIN is set.
   final String? pinHash;
@@ -78,6 +82,7 @@ class AppSettings {
     bool? billReminders,
     int? billDaysBefore,
     int? billMinutes,
+    bool? reviewReminder,
     bool? biometric,
     int? lockAfterSeconds,
   }) =>
@@ -92,6 +97,7 @@ class AppSettings {
         billReminders: billReminders ?? this.billReminders,
         billDaysBefore: billDaysBefore ?? this.billDaysBefore,
         billMinutes: billMinutes ?? this.billMinutes,
+        reviewReminder: reviewReminder ?? this.reviewReminder,
         pinHash: pinHash,
         pinSalt: pinSalt,
         pinLength: pinLength,
@@ -112,6 +118,7 @@ class AppSettings {
       billReminders: billReminders,
       billDaysBefore: billDaysBefore,
       billMinutes: billMinutes,
+      reviewReminder: reviewReminder,
       pinHash: pin == null ? null : hashPin(pin, salt!),
       pinSalt: salt,
       pinLength: pin?.length ?? 4,
@@ -136,6 +143,7 @@ class AppSettings {
         'billReminders': billReminders,
         'billDaysBefore': billDaysBefore,
         'billMinutes': billMinutes,
+        'reviewReminder': reviewReminder,
         'pinHash': pinHash,
         'pinSalt': pinSalt,
         'pinLength': pinLength,
@@ -157,6 +165,7 @@ class AppSettings {
       billReminders: v('billReminders', d.billReminders),
       billDaysBefore: v('billDaysBefore', d.billDaysBefore),
       billMinutes: v('billMinutes', d.billMinutes),
+      reviewReminder: v('reviewReminder', d.reviewReminder),
       pinHash: j['pinHash'] as String?,
       pinSalt: j['pinSalt'] as String?,
       pinLength: v('pinLength', d.pinLength),

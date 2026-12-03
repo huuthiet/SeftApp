@@ -32,12 +32,25 @@ class BackupService {
   static const format = 'seftapp-backup';
 
   /// Parents before children (foreign keys).
-  static const tables = ['accounts', 'categories', 'recurrings', 'transactions', 'tasks', 'habits', 'habit_logs', 'notes'];
+  static const tables = [
+    'accounts',
+    'categories',
+    'recurrings',
+    'transactions',
+    'tasks',
+    'habits',
+    'habit_logs',
+    'notes',
+    'goals',
+    'daily_logs',
+    'events',
+    'reviews',
+  ];
 
   Future<String> exportJson({DateTime? now}) async {
     final data = <String, Object?>{};
     for (final t in tables) {
-      final rows = await _db.customSelect('SELECT * FROM $t ORDER BY id').get();
+      final rows = await _db.customSelect('SELECT * FROM $t ORDER BY rowid').get();
       data[t] = [for (final r in rows) r.data];
     }
     return const JsonEncoder.withIndent(' ').convert({

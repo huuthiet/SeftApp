@@ -7,7 +7,7 @@ import 'package:seft_app/features/reminders/reminder_planner.dart';
 // Wednesday 2 Dec 2026, 10:00
 final now = DateTime(2026, 12, 2, 10);
 final today = DateTime(2026, 12, 2);
-const on = AppSettings(notificationsEnabled: true, dailyDigest: false, habitReminders: false, billReminders: false);
+const on = AppSettings(notificationsEnabled: true, dailyDigest: false, habitReminders: false, billReminders: false, reviewReminder: false);
 
 Habit habit(
   int id,

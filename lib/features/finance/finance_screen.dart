@@ -217,17 +217,6 @@ class FinanceScreen extends ConsumerWidget {
   }
 }
 
-/// 1.500.000 → "1,5tr"; 850000 → "850k".
-String compactVnd(int v) {
-  if (v < 0) return '−${compactVnd(-v)}';
-  if (v >= 1000000) {
-    final m = v / 1000000;
-    return '${m == m.roundToDouble() ? m.toStringAsFixed(0) : m.toStringAsFixed(1).replaceAll('.', ',')}tr';
-  }
-  if (v >= 1000) return '${(v / 1000).round()}k';
-  return '$v';
-}
-
 class _Shortcut extends StatelessWidget {
   const _Shortcut({required this.icon, required this.label, this.onTap});
   final IconData icon;

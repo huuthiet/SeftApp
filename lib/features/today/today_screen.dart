@@ -10,7 +10,11 @@ import '../../core/widgets/primitives.dart';
 import '../../core/widgets/rows.dart';
 import '../../data/providers.dart';
 import '../../data/models.dart';
+import '../../data/repositories/phase2_repository.dart';
+import '../calendar/calendar_screen.dart';
+import '../goals/goals_screen.dart';
 import '../habits/habit_log_sheet.dart';
+import '../journal/journal_screen.dart';
 import '../quick_add/quick_add_sheet.dart';
 import '../tasks/task_actions.dart';
 
@@ -29,6 +33,9 @@ class TodayScreen extends ConsumerWidget {
     final spentToday = ref.watch(spentTodayProvider).value ?? 0;
     final budgets = ref.watch(budgetsProvider(DateTime(now.year, now.month))).value ?? const <Budget>[];
     final bills = ref.watch(billsProvider).value ?? const [];
+    final todayLog = ref.watch(todayLogProvider);
+    final events = ref.watch(eventsProvider((today, today.add(const Duration(days: 1))))).value ?? const <CalendarEvent>[];
+    final behindGoals = ref.watch(goalProgressProvider).where((p) => !p.goal.archived && (p.behind || p.overdue)).take(2).toList();
     final taskRepo = ref.read(taskRepositoryProvider);
 
     final todayTasks = tasks.where((t) {
@@ -57,12 +64,52 @@ class TodayScreen extends ConsumerWidget {
               ]),
             ),
             Tooltip(
-              message: 'Cài đặt',
-              child: RoundIconButton(icon: Icons.settings_outlined, onPressed: () => context.push('/settings')),
+              message: 'Lịch',
+              child: RoundIconButton(icon: Icons.calendar_month_outlined, onPressed: () => context.push('/calendar')),
+            ),
+            const SizedBox(width: 8),
+            Tooltip(
+              message: 'Tất cả',
+              child: RoundIconButton(icon: Icons.apps_rounded, onPressed: () => context.push('/more')),
             ),
           ]),
           const SizedBox(height: 20),
           _ProgressCard(done: doneCount, total: total),
+          const SizedBox(height: 12),
+          AppCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(child: Text('Hôm nay bạn thế nào?', style: AppText.bodyMedium.copyWith(color: c.text))),
+                TextButton(
+                  onPressed: () => context.push('/journal/${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}'),
+                  child: Text(todayLog?.hasJournal ?? false ? 'Xem nhật ký' : 'Viết nhật ký'),
+                ),
+              ]),
+              MoodEnergyPicker(day: today, log: todayLog),
+            ]),
+          ),
+          if (events.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            SectionHeader(title: 'Lịch hôm nay', count: '${events.length}', action: 'Mở lịch', onAction: () => context.push('/calendar')),
+            AppCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(children: [
+                for (final e in events)
+                  ListTile(
+                    leading: Icon(Icons.event_outlined, color: c.primary),
+                    title: Text(e.title, style: AppText.bodyMedium.copyWith(color: c.text)),
+                    subtitle: Text(e.allDay ? 'Cả ngày' : '${formatTime(e.start)} – ${formatTime(e.end)}',
+                        style: AppText.caption.copyWith(color: c.textMuted)),
+                    onTap: () => showEventSheet(context, event: e),
+                  ),
+              ]),
+            ),
+          ],
+          if (behindGoals.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            SectionHeader(title: 'Mục tiêu cần chú ý', action: 'Xem tất cả', onAction: () => context.push('/goals')),
+            for (final g in behindGoals) ...[GoalCard(progress: g), const SizedBox(height: 8)],
+          ],
           const SizedBox(height: 20),
           SectionHeader(
             title: 'Việc cần làm',
