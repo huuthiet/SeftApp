@@ -24,11 +24,12 @@ class AppDatabase extends _$AppDatabase {
         ),
       );
 
-  /// v1: initial schema · v2: `tasks.parent_id` (subtasks).
+  /// v1: initial schema · v2: `tasks.parent_id` (subtasks) ·
+  /// v3: `habits.paused_at`.
   /// When bumping: dump the schema first (`dart run drift_dev schema dump
   /// lib/data/db/database.dart drift_schemas/`) and add a migration test.
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -40,6 +41,9 @@ class AppDatabase extends _$AppDatabase {
         onUpgrade: (m, from, to) async {
           if (from < 2) {
             await m.addColumn(tasks, tasks.parentId);
+          }
+          if (from < 3) {
+            await m.addColumn(habits, habits.pausedAt);
           }
         },
         beforeOpen: (details) async {

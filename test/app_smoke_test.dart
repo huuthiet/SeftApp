@@ -64,7 +64,30 @@ void main() {
 
     await tester.tap(find.text('Thói quen').last);
     await settle();
-    expect(find.text('Chuỗi dài nhất'), findsOneWidget);
+    expect(find.text('Kỷ lục chuỗi'), findsOneWidget);
+    expect(find.textContaining('/3 tuần này'), findsOneWidget); // weekly demo habit
+
+    // Create a habit.
+    await tester.tap(find.byIcon(Icons.add_rounded).first);
+    await settle();
+    expect(find.text('Thói quen mới'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Thiền');
+    await tester.tap(find.text('Chọn thứ'));
+    await settle();
+    await tester.tap(find.text('Tạo thói quen'));
+    await settle();
+    expect(find.text('Thiền'), findsWidgets);
+    final created = await tester.runAsync(
+      () => (db.select(db.habits)..where((h) => h.name.equals('Thiền'))).getSingle(),
+    );
+    expect(created!.schedule, 'weekdays:1,2,3,4,5');
+
+    // Open a habit's detail page and come back.
+    await tester.tap(find.text('Uống nước'));
+    await settle();
+    expect(find.textContaining('ngày hoàn thành'), findsOneWidget); // month calendar
+    await tester.tap(find.byType(BackButton));
+    await settle();
 
     await tester.tap(find.text('Tài chính').last);
     await settle();

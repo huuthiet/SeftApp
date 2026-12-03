@@ -1,6 +1,8 @@
 import 'package:go_router/go_router.dart';
 
 import '../features/finance/finance_screen.dart';
+import '../features/habits/habit_detail_screen.dart';
+import '../features/habits/habit_edit_screen.dart';
 import '../features/habits/habits_screen.dart';
 import '../features/shell/app_shell.dart';
 import '../features/shell/daily_maintenance.dart';
@@ -24,6 +26,17 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/task/:id',
       builder: (_, state) => TaskDetailScreen(id: int.parse(state.pathParameters['id']!)),
+    ),
+    GoRoute(path: '/habit/new', builder: (_, _) => const HabitEditScreen()),
+    GoRoute(
+      path: '/habit/:id',
+      builder: (_, state) => HabitDetailScreen(id: int.parse(state.pathParameters['id']!)),
+      routes: [
+        GoRoute(
+          path: 'edit',
+          builder: (_, state) => HabitEditScreen(id: int.parse(state.pathParameters['id']!)),
+        ),
+      ],
     ),
   ],
 );

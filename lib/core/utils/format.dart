@@ -27,6 +27,20 @@ String formatDayLabel(DateTime d, {DateTime? now}) {
   };
 }
 
+/// Day label for use mid-sentence: "hôm nay", "ngày mai", but "T5 3/12".
+String formatDayInSentence(DateTime d, {DateTime? now}) {
+  final label = formatDayLabel(d, now: now);
+  return label.startsWith(RegExp('T[2-7] |CN ')) ? label : label.toLowerCase();
+}
+
+/// Relative label with the date when relative: "Hôm qua · T3 1/12";
+/// plain "T3 1/12" otherwise.
+String formatDayWithDate(DateTime d, {DateTime? now}) {
+  final label = formatDayLabel(d, now: now);
+  if (label.startsWith(RegExp('T[2-7] |CN '))) return label;
+  return '$label · ${weekdayShort[d.weekday - 1]} ${d.day}/${d.month}';
+}
+
 /// Day label plus time when [hasTime], e.g. "Ngày mai · 17:00".
 String formatDue(DateTime d, {bool hasTime = false}) => hasTime ? '${formatDayLabel(d)} · ${formatTime(d)}' : formatDayLabel(d);
 

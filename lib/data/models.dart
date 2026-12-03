@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'habit_schedule.dart';
+
+export 'habit_schedule.dart';
+
 /// UI-facing domain models. Repositories map DB rows into these.
 
 enum Priority { none, p1, p2, p3 }
@@ -64,7 +68,19 @@ class Task {
   }
 }
 
-enum HabitDay { done, skipped, missed, pending, future }
+/// State of one day for a habit. [off] = not required by the schedule.
+enum HabitDay { done, skipped, missed, pending, future, off }
+
+/// How a habit is measured, derived from target & unit.
+enum HabitKind { check, count, duration }
+
+const habitDurationUnit = 'phút';
+
+HabitKind habitKindOf(int target, String unit) {
+  if (unit == habitDurationUnit) return HabitKind.duration;
+  if (target <= 1 && unit.isEmpty) return HabitKind.check;
+  return HabitKind.count;
+}
 
 class HabitLogEntry {
   const HabitLogEntry({required this.day, required this.value, this.skipped = false, this.note});
@@ -88,7 +104,13 @@ class Habit {
     required this.streak,
     required this.bestStreak,
     required this.week,
+    required this.schedule,
     this.skipNote,
+    this.pausedAt,
+    this.archived = false,
+    this.weekDone = 0,
+    this.rate = 0,
+    this.totalDone = 0,
   });
 
   final int id;
@@ -98,6 +120,23 @@ class Habit {
   final int target;
   final String unit;
   final DateTime createdAt;
+  final HabitSchedule schedule;
+  final DateTime? pausedAt;
+  final bool archived;
+
+  /// Done days this week (for "N times per week").
+  final int weekDone;
+
+  /// Completion rate over the last 30 days (0..1).
+  final double rate;
+  final int totalDone;
+
+  HabitKind get kind => habitKindOf(target, unit);
+  bool get paused => pausedAt != null;
+  bool get active => !paused && !archived;
+
+  /// "ngày" or "tuần" depending on the schedule.
+  String get streakUnit => schedule.isWeekly ? 'tuần' : 'ngày';
 
   /// Logs keyed by local-midnight day.
   final Map<DateTime, HabitLogEntry> logs;

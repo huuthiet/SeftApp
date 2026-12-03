@@ -137,14 +137,19 @@ class _Stepper extends StatelessWidget {
 
 /// Figma component "HabitRow" (compact, used on Today).
 class HabitTile extends StatelessWidget {
-  const HabitTile({super.key, required this.habit, this.onToggle});
+  const HabitTile({super.key, required this.habit, this.onToggle, this.onLongPress, this.onTap});
   final Habit habit;
   final VoidCallback? onToggle;
+
+  /// Long-press on the check button (opens the log sheet).
+  final VoidCallback? onLongPress;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     return AppCard(
+      onTap: onTap,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
@@ -164,40 +169,76 @@ class HabitTile extends StatelessWidget {
               ],
             ),
           ),
-          HabitCheckButton(done: habit.doneToday, onTap: onToggle),
+          HabitCheckButton(
+            done: habit.doneToday,
+            progress: habit.kind == HabitKind.check ? 0 : habit.value / habit.target,
+            onTap: onToggle,
+            onLongPress: onLongPress,
+          ),
         ],
       ),
     );
   }
 }
 
+/// "🔥 12 ngày · 3/8 ly · bỏ qua T3 (ốm)" — streak unit follows the schedule.
 String habitSubtitle(Habit h) {
-  final parts = ['${h.streak} ngày'];
-  if (h.unit.isNotEmpty) parts.add('${h.value}/${h.target} ${h.unit}');
+  final parts = ['${h.streak} ${h.streakUnit}'];
+  if (h.paused) return 'Đang tạm dừng';
+  if (h.schedule.isWeekly) parts.add('${h.weekDone}/${h.schedule.times} tuần này');
+  if (h.kind != HabitKind.check) parts.add('${h.value}/${h.target} ${h.unit}');
   if (h.skipNote != null) parts.add(h.skipNote!);
   return parts.join(' · ');
 }
 
+/// Round check button. For quantity habits shows a progress ring.
 class HabitCheckButton extends StatelessWidget {
-  const HabitCheckButton({super.key, required this.done, this.onTap});
+  const HabitCheckButton({super.key, required this.done, this.progress = 0, this.onTap, this.onLongPress});
   final bool done;
+
+  /// 0..1 partial progress (quantity / duration habits).
+  final double progress;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: done ? c.success : Colors.transparent,
-          border: done ? null : Border.all(color: c.border, width: 2),
+    final partial = !done && progress > 0;
+    return Semantics(
+      button: true,
+      label: done ? 'Đã hoàn thành' : 'Đánh dấu',
+      child: GestureDetector(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Stack(alignment: Alignment.center, children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: done ? c.success : Colors.transparent,
+                border: done ? null : Border.all(color: c.border, width: 2),
+              ),
+              child: Icon(done ? Icons.check_rounded : Icons.add_rounded, size: done ? 20 : 18, color: done ? c.onPrimary : c.textMuted),
+            ),
+            if (partial)
+              SizedBox(
+                width: 36,
+                height: 36,
+                child: CircularProgressIndicator(
+                  value: progress.clamp(0, 1).toDouble(),
+                  strokeWidth: 3,
+                  color: c.success,
+                  backgroundColor: Colors.transparent,
+                ),
+              ),
+          ]),
         ),
-        child: Icon(done ? Icons.check_rounded : Icons.add_rounded, size: done ? 20 : 18, color: done ? c.onPrimary : c.textMuted),
       ),
     );
   }

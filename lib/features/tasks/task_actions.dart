@@ -17,10 +17,12 @@ abstract final class TaskActions {
     if (res.nextId == null) return;
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text('Đã xong. Lần tới: ${formatDue(res.nextDue!, hasTime: task.hasTime)}'),
-        action: SnackBarAction(label: 'Hoàn tác', onPressed: () => repo.undoComplete(task.id, res)),
-      ));
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Đã xong. Lần tới: ${formatDue(res.nextDue!, hasTime: task.hasTime)}'),
+          action: SnackBarAction(label: 'Hoàn tác', onPressed: () => repo.undoComplete(task.id, res)),
+        ),
+      );
   }
 
   /// Deletes with an undo snackbar. [onUndo] lets a list un-hide the row.
@@ -31,26 +33,22 @@ abstract final class TaskActions {
     if (snapshot == null) return;
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text('Đã xoá "${task.title}"'),
-        action: SnackBarAction(
-          label: 'Hoàn tác',
-          onPressed: () async {
-            await repo.restore(snapshot);
-            onUndo?.call();
-          },
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Đã xoá "${task.title}"'),
+          action: SnackBarAction(
+            label: 'Hoàn tác',
+            onPressed: () async {
+              await repo.restore(snapshot);
+              onUndo?.call();
+            },
+          ),
         ),
-      ));
+      );
   }
 
   /// Opens the schedule sheet and moves the task. Returns true if changed.
-  static Future<bool> schedule(
-    BuildContext context,
-    WidgetRef ref,
-    Task task, {
-    String title = 'Hoãn đến',
-    bool allowClear = false,
-  }) async {
+  static Future<bool> schedule(BuildContext context, WidgetRef ref, Task task, {String title = 'Hoãn đến', bool allowClear = false}) async {
     final repo = ref.read(taskRepositoryProvider);
     final messenger = ScaffoldMessenger.of(context);
     final picked = await showScheduleSheet(context, title: title, current: task.due, allowClear: allowClear);
@@ -65,12 +63,11 @@ abstract final class TaskActions {
     }
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(day == null ? 'Đã chuyển "${task.title}" vào Inbox' : 'Đã chuyển "${task.title}" sang ${_lower(formatDayLabel(day))}'),
-      ));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(day == null ? 'Đã chuyển "${task.title}" vào Inbox' : 'Đã chuyển "${task.title}" sang ${formatDayInSentence(day)}'),
+        ),
+      );
     return true;
   }
-
-  /// "Ngày mai" -> "ngày mai", but keeps "T5 3/12" / "CN 6/12".
-  static String _lower(String label) => label.startsWith(RegExp('T[2-7] |CN ')) ? label : label.toLowerCase();
 }

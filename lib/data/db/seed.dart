@@ -88,6 +88,7 @@ abstract final class Seed {
             target: Value(target),
             unit: Value(unit),
             sortOrder: Value(i),
+            schedule: Value(name == 'Tập thể dục' ? 'weekly:3' : null),
             createdAt: Value(created),
           ));
       await db.batch((b) {

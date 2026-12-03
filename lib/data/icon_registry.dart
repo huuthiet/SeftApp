@@ -13,6 +13,16 @@ abstract final class IconRegistry {
     'sleep': Icons.bedtime_outlined,
     'meditate': Icons.self_improvement_rounded,
     'run': Icons.directions_run_rounded,
+    'walk': Icons.directions_walk_rounded,
+    'pill': Icons.medication_outlined,
+    'write': Icons.edit_note_rounded,
+    'language': Icons.translate_rounded,
+    'code': Icons.code_rounded,
+    'music': Icons.music_note_outlined,
+    'clean': Icons.cleaning_services_outlined,
+    'phone_off': Icons.phone_disabled_outlined,
+    'plant': Icons.local_florist_outlined,
+    'pray': Icons.volunteer_activism_outlined,
     // finance
     'food': Icons.restaurant_outlined,
     'coffee': Icons.local_cafe_outlined,
@@ -29,4 +39,11 @@ abstract final class IconRegistry {
   };
 
   static IconData of(String? key) => icons[key] ?? Icons.circle_outlined;
+
+  /// Icons offered in the habit editor.
+  static const habitKeys = [
+    'check', 'water', 'activity', 'run', 'walk', 'book', 'write', 'language', //
+    'meditate', 'sleep', 'sun', 'pill', 'food', 'health', 'code', 'music',
+    'clean', 'phone_off', 'plant', 'savings', 'pray', 'education', 'home', 'coffee',
+  ];
 }

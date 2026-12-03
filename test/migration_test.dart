@@ -14,7 +14,7 @@ void main() {
 
   setUpAll(() => verifier = SchemaVerifier(GeneratedHelper()));
 
-  test('v1 -> v2 adds tasks.parent_id and keeps existing tasks', () async {
+  test('v1 -> latest adds tasks.parent_id and keeps existing tasks', () async {
     final schema = await verifier.schemaAt(1);
     final old = GeneratedHelper().databaseForVersion(schema.newConnection(), 1);
     await old.customStatement(
@@ -24,7 +24,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 2);
+    await verifier.migrateAndValidate(db, 3);
 
     final rows = await db.select(db.tasks).get();
     expect(rows.single.title, 'Việc cũ');
@@ -35,6 +35,31 @@ void main() {
     // New column is usable after the upgrade.
     await db.into(db.tasks).insert(TasksCompanion.insert(title: 'Việc con', parentId: Value(rows.single.id)));
     expect(await db.select(db.tasks).get(), hasLength(2));
+    await db.close();
+  });
+
+  test('v2 -> v3 adds habits.paused_at and keeps habits & logs', () async {
+    final schema = await verifier.schemaAt(2);
+    final old = GeneratedHelper().databaseForVersion(schema.newConnection(), 2);
+    await old.customStatement(
+      "INSERT INTO habits (id, name, icon_key, target, unit, sort_order, archived, created_at) "
+      "VALUES (1, 'Uống nước', 'water', 8, 'ly', 0, 0, 1764633600)",
+    );
+    await old.customStatement("INSERT INTO habit_logs (habit_id, day, value, skipped) VALUES (1, 1764633600, 8, 0)");
+    await old.close();
+
+    final db = AppDatabase(executor: schema.newConnection());
+    await verifier.migrateAndValidate(db, 3);
+    final h = await db.select(db.habits).getSingle();
+    expect([h.name, h.target, h.unit, h.pausedAt], ['Uống nước', 8, 'ly', null]);
+    expect(await db.select(db.habitLogs).get(), hasLength(1));
+    await db.close();
+  });
+
+  test('v1 -> v3 in one go', () async {
+    final schema = await verifier.schemaAt(1);
+    final db = AppDatabase(executor: schema.newConnection());
+    await verifier.migrateAndValidate(db, 3);
     await db.close();
   });
 }

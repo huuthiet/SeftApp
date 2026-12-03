@@ -1,31 +1,41 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
-import '../../core/utils/dates.dart';
-import '../../core/utils/format.dart';
 import '../../core/widgets/primitives.dart';
-import '../../core/widgets/rows.dart';
-import '../../data/habit_stats.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import 'habit_log_sheet.dart';
+import 'habit_widgets.dart';
 
 /// Figma screen "04 · Thói quen".
-class HabitsScreen extends ConsumerWidget {
+///
+/// Tap card → detail · check → log today · long-press check → log sheet ·
+/// tap a past day in the week row → back-fill / skip.
+class HabitsScreen extends ConsumerStatefulWidget {
   const HabitsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HabitsScreen> createState() => _HabitsScreenState();
+}
+
+class _HabitsScreenState extends ConsumerState<HabitsScreen> {
+  bool _showArchived = false;
+
+  @override
+  Widget build(BuildContext context) {
     final c = context.colors;
-    final habits = ref.watch(habitsProvider).value ?? const <Habit>[];
-    final repo = ref.read(habitRepositoryProvider);
-    final doneToday = habits.where((h) => h.doneToday).length;
-    final best = habits.fold<int>(0, (m, h) => h.bestStreak > m ? h.bestStreak : m);
-    // Heatmap shows the habit with the longest current streak.
-    final featured = habits.isEmpty ? null : habits.reduce((a, b) => b.streak > a.streak ? b : a);
-    final cells = habits.expand((h) => h.week).where((d) => d == HabitDay.done || d == HabitDay.missed || d == HabitDay.skipped);
-    final weekRate = cells.isEmpty ? 0 : (cells.where((d) => d != HabitDay.missed).length / cells.length * 100).round();
+    final all = ref.watch(habitsProvider).value ?? const <Habit>[];
+    final active = all.where((h) => h.active).toList();
+    final paused = all.where((h) => h.paused && !h.archived).toList();
+    final archived = all.where((h) => h.archived).toList();
+
+    final doneToday = active.where((h) => h.doneToday).length;
+    final best = active.fold<int>(0, (m, h) => h.bestStreak > m ? h.bestStreak : m);
+    final avgRate = active.isEmpty ? 0 : (active.fold<double>(0, (s, h) => s + h.rate) / active.length * 100).round();
+    final featured = active.isEmpty ? null : active.reduce((a, b) => b.streak > a.streak ? b : a);
 
     return SafeArea(
       bottom: false,
@@ -34,29 +44,71 @@ class HabitsScreen extends ConsumerWidget {
         children: [
           Row(children: [
             Expanded(child: Text('Thói quen', style: AppText.display.copyWith(color: c.text))),
-            RoundIconButton(icon: Icons.add_rounded, filled: true, onPressed: () {}),
+            RoundIconButton(icon: Icons.add_rounded, filled: true, onPressed: () => context.push('/habit/new')),
           ]),
           const SizedBox(height: 16),
           Row(children: [
-            Expanded(child: _StatBox(value: '$doneToday/${habits.length}', label: 'Hôm nay', color: c.primary)),
+            Expanded(child: HabitStatBox(value: '$doneToday/${active.length}', label: 'Hôm nay', color: c.primary)),
             const SizedBox(width: 10),
-            Expanded(child: _StatBox(value: '$best', label: 'Chuỗi dài nhất', color: c.warning)),
+            Expanded(child: HabitStatBox(value: '$best', label: 'Kỷ lục chuỗi', color: c.warning)),
             const SizedBox(width: 10),
-            Expanded(child: _StatBox(value: '$weekRate%', label: 'Tuần này', color: c.success)),
+            Expanded(child: HabitStatBox(value: '$avgRate%', label: '30 ngày qua', color: c.success)),
           ]),
           const SizedBox(height: 18),
-          for (final h in habits) ...[
-            _HabitCard(habit: h, onToggle: () => repo.toggle(h.id)),
+          if (all.isEmpty) _Empty(onCreate: () => context.push('/habit/new')),
+          for (final h in active) ...[
+            HabitCard(
+              habit: h,
+              onTap: () => context.push('/habit/${h.id}'),
+              onCheck: () => HabitActions.tap(ref, h),
+              onCheckLongPress: () => HabitActions.openLog(context, h),
+              onDayTap: (day) => HabitActions.openLog(context, h, day: day),
+            ),
             const SizedBox(height: 12),
           ],
-          Wrap(spacing: 14, children: [
-            _Legend(color: c.success, label: 'Hoàn thành'),
-            _Legend(color: c.surface2, label: 'Bỏ qua (giữ chuỗi)'),
-            _Legend(color: c.dangerSoft, label: 'Lỡ'),
-          ]),
+          if (active.isNotEmpty) const HabitLegend(),
           if (featured != null) ...[
             const SizedBox(height: 18),
-            _Heatmap(habit: featured),
+            HabitHeatmap(habit: featured),
+          ],
+          if (paused.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Text('TẠM DỪNG · ${paused.length}', style: AppText.label.copyWith(color: c.textMuted)),
+            const SizedBox(height: 8),
+            for (final h in paused) ...[
+              _CompactRow(
+                habit: h,
+                trailing: TextButton(
+                  onPressed: () => ref.read(habitRepositoryProvider).resume(h.id),
+                  child: const Text('Tiếp tục'),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ],
+          if (archived.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            InkWell(
+              onTap: () => setState(() => _showArchived = !_showArchived),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(children: [
+                  Text('ĐÃ LƯU TRỮ · ${archived.length}', style: AppText.label.copyWith(color: c.textMuted)),
+                  Icon(_showArchived ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 18, color: c.textMuted),
+                ]),
+              ),
+            ),
+            if (_showArchived)
+              for (final h in archived) ...[
+                _CompactRow(
+                  habit: h,
+                  trailing: TextButton(
+                    onPressed: () => ref.read(habitRepositoryProvider).setArchived(h.id, false),
+                    child: const Text('Khôi phục'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
           ],
         ],
       ),
@@ -64,180 +116,50 @@ class HabitsScreen extends ConsumerWidget {
   }
 }
 
-class _StatBox extends StatelessWidget {
-  const _StatBox({required this.value, required this.label, required this.color});
-  final String value;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => AppCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(value, style: AppText.number.copyWith(color: color)),
-          Text(label, style: AppText.caption.copyWith(color: context.colors.textMuted)),
-        ]),
-      );
-}
-
-class _HabitCard extends StatelessWidget {
-  const _HabitCard({required this.habit, required this.onToggle});
+class _CompactRow extends StatelessWidget {
+  const _CompactRow({required this.habit, required this.trailing});
   final Habit habit;
-  final VoidCallback onToggle;
+  final Widget trailing;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final todayIdx = DateTime.now().weekday - 1;
     return AppCard(
-      radius: AppRadius.lg,
-      padding: const EdgeInsets.all(14),
-      child: Column(children: [
-        Row(children: [
-          IconBadge(icon: habit.icon, color: c.primary, background: c.primarySoft, circle: true),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(habit.name, style: AppText.bodyMedium.copyWith(color: c.text)),
-              Row(children: [
-                Icon(Icons.local_fire_department_outlined, size: 14, color: c.warning),
-                const SizedBox(width: 4),
-                Flexible(child: Text(habitSubtitle(habit), style: AppText.caption.copyWith(color: c.textMuted))),
-              ]),
-            ]),
-          ),
-          HabitCheckButton(done: habit.doneToday, onTap: onToggle),
-        ]),
-        const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            for (var i = 0; i < 7; i++)
-              Column(children: [
-                Text(weekdayShort[i], style: AppText.caption.copyWith(color: i == todayIdx ? c.text : c.textMuted)),
-                const SizedBox(height: 4),
-                _DayCell(state: habit.week[i], isToday: i == todayIdx),
-              ]),
-          ],
+      padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+      onTap: () => context.push('/habit/${habit.id}'),
+      child: Row(children: [
+        IconBadge(icon: habit.icon, color: c.textMuted, background: c.surface2, circle: true, size: 34),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(habit.name, style: AppText.bodyMedium.copyWith(color: c.textMuted)),
+            Text('Chuỗi dài nhất ${habit.bestStreak} ${habit.streakUnit}', style: AppText.caption.copyWith(color: c.textMuted)),
+          ]),
         ),
+        trailing,
       ]),
     );
   }
 }
 
-class _DayCell extends StatelessWidget {
-  const _DayCell({required this.state, required this.isToday});
-  final HabitDay state;
-  final bool isToday;
+class _Empty extends StatelessWidget {
+  const _Empty({required this.onCreate});
+  final VoidCallback onCreate;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final (Color? bg, Widget? child) = switch (state) {
-      HabitDay.done => (c.success, Icon(Icons.check_rounded, size: 14, color: c.onPrimary)),
-      HabitDay.skipped => (c.surface2, Text('–', style: AppText.label.copyWith(color: c.textMuted))),
-      HabitDay.missed => (c.dangerSoft, Icon(Icons.close_rounded, size: 12, color: c.danger)),
-      HabitDay.pending || HabitDay.future => (null, null),
-    };
-    return Container(
-      width: 28,
-      height: 28,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(8),
-        border: isToday
-            ? Border.all(color: c.primary, width: 2)
-            : (bg == null ? Border.all(color: c.border, width: 1.5) : null),
-      ),
-      child: child,
-    );
-  }
-}
-
-class _Legend extends StatelessWidget {
-  const _Legend({required this.color, required this.label});
-  final Color color;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 10, height: 10, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
-        const SizedBox(width: 5),
-        Text(label, style: AppText.caption.copyWith(color: context.colors.textMuted)),
-      ]);
-}
-
-/// 16-week heatmap of one habit, from its real logs.
-class _Heatmap extends StatelessWidget {
-  const _Heatmap({required this.habit});
-  final Habit habit;
-
-  static const weeks = 16;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final now = DateTime.now();
-    final t = dayOf(now);
-    final firstMonday = addDays(startOfWeek(now), -7 * (weeks - 1));
-    final rate = (HabitStats.rate(habit.logs, habit.target, habit.createdAt, now, days: weeks * 7) * 100).round();
-    final total = habit.logs.values.where((e) => !e.skipped && e.value >= habit.target).length;
-
-    Color cell(DateTime d) {
-      if (d.isAfter(t) || d.isBefore(dayOf(habit.createdAt))) return Colors.transparent;
-      final e = habit.logs[d];
-      if (e == null) return c.surface2;
-      if (e.skipped) return c.border;
-      final ratio = (e.value / habit.target).clamp(0.0, 1.0);
-      return c.success.withValues(alpha: ratio >= 1 ? 1 : 0.25 + ratio * 0.45);
-    }
-
     return AppCard(
-      radius: AppRadius.lg,
-      padding: const EdgeInsets.all(14),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: Text('${habit.name} · $weeks tuần', style: AppText.headline.copyWith(color: c.text))),
-          Text('Tỷ lệ $rate%', style: AppText.label.copyWith(color: c.success)),
-        ]),
-        const SizedBox(height: 12),
-        LayoutBuilder(builder: (context, box) {
-          const gap = 4.0;
-          final size = (box.maxWidth - gap * (weeks - 1)) / weeks;
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (var w = 0; w < weeks; w++)
-                Column(children: [
-                  for (var d = 0; d < 7; d++)
-                    Builder(builder: (_) {
-                      final day = addDays(firstMonday, w * 7 + d);
-                      final color = cell(day);
-                      return Container(
-                        width: size,
-                        height: size,
-                        margin: const EdgeInsets.only(bottom: gap),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(4),
-                          color: color,
-                        ),
-                      );
-                    }),
-                ]),
-            ],
-          );
-        }),
+      padding: const EdgeInsets.all(24),
+      child: Column(children: [
+        Icon(Icons.local_fire_department_outlined, size: 40, color: c.warning),
         const SizedBox(height: 8),
-        Row(children: [
-          for (final (v, l) in [('${habit.streak}', 'Chuỗi hiện tại'), ('${habit.bestStreak}', 'Dài nhất'), ('$total', 'Tổng lần')]) ...[
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(v, style: AppText.headline.copyWith(color: c.text)),
-              Text(l, style: AppText.caption.copyWith(color: c.textMuted)),
-            ]),
-            const SizedBox(width: 20),
-          ],
-        ]),
+        Text('Chưa có thói quen nào', style: AppText.headline.copyWith(color: c.text)),
+        const SizedBox(height: 4),
+        Text('Bắt đầu nhỏ: uống nước, đọc 10 trang, đi bộ 15 phút…',
+            textAlign: TextAlign.center, style: AppText.body.copyWith(color: c.textMuted)),
+        const SizedBox(height: 16),
+        FilledButton.icon(onPressed: onCreate, icon: const Icon(Icons.add_rounded), label: const Text('Tạo thói quen')),
       ]),
     );
   }

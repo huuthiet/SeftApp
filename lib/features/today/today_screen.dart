@@ -8,6 +8,8 @@ import '../../core/utils/format.dart';
 import '../../core/widgets/primitives.dart';
 import '../../core/widgets/rows.dart';
 import '../../data/providers.dart';
+import '../../data/models.dart';
+import '../habits/habit_log_sheet.dart';
 import '../tasks/task_actions.dart';
 
 /// Figma screen "01 · Hôm nay".
@@ -20,12 +22,13 @@ class TodayScreen extends ConsumerWidget {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final tasks = ref.watch(tasksProvider).value ?? const [];
-    final habits = ref.watch(habitsProvider).value ?? const [];
+    final habits = (ref.watch(habitsProvider).value ?? const <Habit>[])
+        .where((h) => h.active && h.schedule.showOn(now))
+        .toList();
     final spentToday = ref.watch(spentTodayProvider).value ?? 0;
     final budgets = ref.watch(budgetsProvider).value ?? const [];
     final bills = ref.watch(billsProvider).value ?? const [];
     final taskRepo = ref.read(taskRepositoryProvider);
-    final habitRepo = ref.read(habitRepositoryProvider);
 
     final todayTasks = tasks.where((t) {
       if (t.due == null) return false;
@@ -80,7 +83,12 @@ class TodayScreen extends ConsumerWidget {
             onAction: () => context.go('/habits'),
           ),
           for (final h in habits) ...[
-            HabitTile(habit: h, onToggle: () => habitRepo.toggle(h.id)),
+            HabitTile(
+              habit: h,
+              onTap: () => context.push('/habit/${h.id}'),
+              onToggle: () => HabitActions.tap(ref, h),
+              onLongPress: () => HabitActions.openLog(context, h),
+            ),
             const SizedBox(height: 8),
           ],
           const SizedBox(height: 12),

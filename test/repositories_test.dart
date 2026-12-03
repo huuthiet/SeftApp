@@ -199,6 +199,65 @@ void main() {
       expect(h.logs[dayOf(addDays(today(), -2))]!.skipped, isTrue);
     });
 
+    test('increment for partial progress; skip then increment replaces skip', () async {
+      final id = await repo.add(name: 'Uống nước', target: 8, unit: 'ly');
+      await repo.increment(id, today(), 3);
+      await repo.increment(id, today(), 2);
+      var h = (await repo.watchAll().first).single;
+      expect(h.value, 5);
+      expect(h.doneToday, isFalse);
+      await repo.increment(id, today(), -10);
+      h = (await repo.watchAll().first).single;
+      expect(h.value, 0);
+      await repo.skip(id, today(), note: 'đi xa');
+      await repo.increment(id, today(), 8);
+      h = (await repo.watchAll().first).single;
+      expect(h.doneToday, isTrue);
+    });
+
+    test('add / update with schedule and kind', () async {
+      final id = await repo.add(name: 'Gym', iconKey: 'activity', target: 45, unit: 'phút', schedule: const HabitSchedule.weekdays({1, 3, 5}));
+      var h = (await repo.watchAll().first).single;
+      expect(h.kind, HabitKind.duration);
+      expect(h.schedule.label(), 'T2, T4, T6');
+      await repo.update(id, name: 'Gym 2', iconKey: 'run', target: 1, unit: '', schedule: const HabitSchedule.timesPerWeek(3));
+      h = (await repo.watchAll().first).single;
+      expect([h.name, h.iconKey, h.kind, h.streakUnit], ['Gym 2', 'run', HabitKind.check, 'tuần']);
+    });
+
+    test('pause then resume back-fills skipped days and keeps the streak', () async {
+      final id = await repo.add(name: 'Thiền');
+      await (db.update(db.habits)..where((x) => x.id.equals(id)))
+          .write(HabitsCompanion(createdAt: Value(addDays(today(), -20))));
+      for (var i = 10; i >= 6; i--) {
+        await repo.setValue(id, addDays(today(), -i), 1);
+      }
+      // paused 5 days ago
+      await repo.pause(id);
+      await (db.update(db.habits)..where((x) => x.id.equals(id)))
+          .write(HabitsCompanion(pausedAt: Value(addDays(today(), -5))));
+      var h = (await repo.watchAll().first).single;
+      expect(h.paused, isTrue);
+      expect(h.active, isFalse);
+
+      await repo.resume(id);
+      h = (await repo.watchAll().first).single;
+      expect(h.paused, isFalse);
+      expect(h.logs[addDays(today(), -1)]!.note, 'tạm dừng');
+      expect(h.logs[today()], isNull); // today is left for the user
+      expect(h.streak, 5);
+    });
+
+    test('archive hides from findByName; delete removes logs', () async {
+      final id = await repo.add(name: 'Đọc sách');
+      await repo.setValue(id, today(), 1);
+      await repo.setArchived(id, true);
+      expect(await repo.findByName('đọc'), isNull);
+      expect((await repo.watchAll().first).single.archived, isTrue);
+      await repo.delete(id);
+      expect(await db.select(db.habitLogs).get(), isEmpty);
+    });
+
     test('findByName is case-insensitive', () async {
       final id = await repo.add(name: 'Đọc sách');
       expect(await repo.findByName('đọc SÁCH'), id);

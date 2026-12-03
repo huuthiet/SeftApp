@@ -310,9 +310,9 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
           const SizedBox(height: 12),
           Text(
             [
-              if (task.createdAt != null) 'Tạo ${formatDayLabel(task.createdAt!).toLowerCase()} lúc ${formatTime(task.createdAt!)}',
+              if (task.createdAt != null) 'Tạo ${formatDayInSentence(task.createdAt!)} lúc ${formatTime(task.createdAt!)}',
               if (task.postponedCount > 0) 'đã dời ${task.postponedCount} lần',
-              if (task.completedAt != null) 'xong ${formatDayLabel(task.completedAt!).toLowerCase()}',
+              if (task.completedAt != null) 'xong ${formatDayInSentence(task.completedAt!)}',
             ].join(' · '),
             textAlign: TextAlign.center,
             style: AppText.caption.copyWith(color: task.postponedCount >= 3 ? c.warning : c.textMuted),

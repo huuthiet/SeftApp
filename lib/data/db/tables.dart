@@ -62,11 +62,16 @@ class Habits extends Table {
   IntColumn get target => integer().withDefault(const Constant(1))();
   TextColumn get unit => text().withDefault(const Constant(''))();
 
-  /// Schedule (step 3): null = every day; "weekdays:1,2,3" etc.
+  /// Schedule, see `HabitSchedule`: null = every day, "weekdays:1,3,5",
+  /// "weekly:3" (3 times per week).
   TextColumn get schedule => text().nullable()();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   BoolColumn get archived => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  /// Set while the habit is paused (schema v3). Paused days are back-filled
+  /// as skipped on resume so the streak survives.
+  DateTimeColumn get pausedAt => dateTime().nullable()();
 }
 
 @DataClassName('HabitLogRow')
