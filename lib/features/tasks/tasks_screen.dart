@@ -1,16 +1,21 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
-import '../../core/widgets/primitives.dart';
+import '../../core/utils/dates.dart';
+import '../../core/utils/format.dart';
 import '../../core/widgets/rows.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import 'task_actions.dart';
 
 enum _Filter { today, upcoming, inbox, done }
 
 /// Figma screen "03 · Công việc".
+///
+/// Tap → detail · swipe left → snooze sheet · swipe right → delete (undo).
 class TasksScreen extends ConsumerStatefulWidget {
   const TasksScreen({super.key});
 
@@ -21,29 +26,38 @@ class TasksScreen extends ConsumerStatefulWidget {
 class _TasksScreenState extends ConsumerState<TasksScreen> {
   _Filter _filter = _Filter.today;
 
+  /// Rows removed by a swipe, hidden until the DB stream catches up (a
+  /// dismissed Dismissible must leave the tree in the same frame).
+  final Set<int> _hidden = {};
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final tasks = ref.watch(tasksProvider).value ?? const <Task>[];
-    final repo = ref.read(taskRepositoryProvider);
+    final tasks = (ref.watch(tasksProvider).value ?? const <Task>[]).where((t) => !_hidden.contains(t.id)).toList();
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    DateTime? day(Task t) => t.due == null ? null : DateTime(t.due!.year, t.due!.month, t.due!.day);
+    final t0 = dayOf(now);
+    DateTime? day(Task t) => t.due == null ? null : dayOf(t.due!);
 
     final overdue = tasks.where((t) => t.isOverdue(now)).toList();
-    final dueToday = tasks.where((t) => day(t) == today).toList()..sort((a, b) => (a.done ? 1 : 0).compareTo(b.done ? 1 : 0));
-    final upcoming = tasks.where((t) => !t.done && day(t) != null && day(t)!.isAfter(today)).toList()..sort((a, b) => a.due!.compareTo(b.due!));
+    final dueToday = tasks.where((t) => day(t) == t0).toList()..sort(_byDoneThenTime);
+    final upcoming = tasks.where((t) => !t.done && day(t) != null && day(t)!.isAfter(t0)).toList()
+      ..sort((a, b) => a.due!.compareTo(b.due!));
     final inbox = tasks.where((t) => !t.done && t.due == null).toList();
-    final done = tasks.where((t) => t.done).toList();
+    final done = tasks.where((t) => t.done).toList()..sort((a, b) => b.completedAt!.compareTo(a.completedAt!));
 
     final groups = <(String, Color, List<Task>)>[
       if (_filter == _Filter.today) ...[
         if (overdue.isNotEmpty) ('QUÁ HẠN · ${overdue.length}', c.danger, overdue),
         ('HÔM NAY · ${dueToday.length}', c.textMuted, dueToday),
       ],
-      if (_filter == _Filter.upcoming) ('SẮP TỚI · ${upcoming.length}', c.textMuted, upcoming),
+      if (_filter == _Filter.upcoming)
+        if (upcoming.isEmpty)
+          ('SẮP TỚI', c.textMuted, <Task>[])
+        else
+          for (final e in _groupByDay(upcoming).entries)
+            ('${formatDayLabel(e.key).toUpperCase()} · ${e.value.length}', c.textMuted, e.value),
       if (_filter == _Filter.inbox) ('INBOX · ${inbox.length}', c.textMuted, inbox),
-      if (_filter == _Filter.done) ('ĐÃ XONG · ${done.length}', c.textMuted, done),
+      if (_filter == _Filter.done) ('ĐÃ XONG · ${done.length}', c.textMuted, done.take(50).toList()),
     ];
 
     final counts = {
@@ -53,18 +67,19 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
       _Filter.done: 0,
     };
     const labels = {_Filter.today: 'Hôm nay', _Filter.upcoming: 'Sắp tới', _Filter.inbox: 'Inbox', _Filter.done: 'Đã xong'};
+    const emptyText = {
+      _Filter.today: 'Hôm nay không còn việc nào 🎉',
+      _Filter.upcoming: 'Chưa có việc nào sắp tới',
+      _Filter.inbox: 'Inbox trống — việc chưa có hạn sẽ nằm ở đây',
+      _Filter.done: 'Chưa hoàn thành việc nào',
+    };
 
     return SafeArea(
       bottom: false,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          Row(children: [
-            Expanded(child: Text('Công việc', style: AppText.display.copyWith(color: c.text))),
-            RoundIconButton(icon: Icons.search_rounded, onPressed: () {}),
-            const SizedBox(width: 8),
-            RoundIconButton(icon: Icons.more_horiz_rounded, onPressed: () {}),
-          ]),
+          Text('Công việc', style: AppText.display.copyWith(color: c.text)),
           const SizedBox(height: 16),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -80,6 +95,10 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
               ],
             ]),
           ),
+          if (_filter == _Filter.inbox && inbox.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('Bấm 📅 để lên lịch cho từng việc', style: AppText.caption.copyWith(color: c.textMuted)),
+          ],
           for (final (title, color, list) in groups) ...[
             const SizedBox(height: 18),
             Text(title, style: AppText.label.copyWith(color: color)),
@@ -87,15 +106,27 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
             if (list.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: Text('Không có việc nào 🎉', style: AppText.body.copyWith(color: c.textMuted))),
+                child: Center(child: Text(emptyText[_filter]!, style: AppText.body.copyWith(color: c.textMuted))),
               ),
             for (final t in list) ...[
-              _SwipeToSnooze(
+              _SwipeActions(
                 task: t,
+                onDeleted: () => setState(() => _hidden.add(t.id)),
+                onRestored: () {
+                  if (mounted) setState(() => _hidden.remove(t.id));
+                },
                 child: TaskTile(
                   task: t,
-                  onToggle: () => repo.toggleDone(t.id),
-                  onStep: (d) => repo.step(t.id, d),
+                  onTap: () => context.push('/task/${t.id}'),
+                  onToggle: () => TaskActions.toggle(context, ref, t),
+                  onStep: (d) => ref.read(taskRepositoryProvider).step(t.id, d),
+                  trailing: _filter == _Filter.inbox
+                      ? IconButton(
+                          tooltip: 'Lên lịch',
+                          icon: Icon(Icons.event_outlined, color: c.primary),
+                          onPressed: () => TaskActions.schedule(context, ref, t, title: 'Lên lịch'),
+                        )
+                      : null,
                 ),
               ),
               const SizedBox(height: 8),
@@ -104,6 +135,19 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
         ],
       ),
     );
+  }
+
+  static int _byDoneThenTime(Task a, Task b) {
+    if (a.done != b.done) return a.done ? 1 : -1;
+    return a.due!.compareTo(b.due!);
+  }
+
+  static Map<DateTime, List<Task>> _groupByDay(List<Task> tasks) {
+    final map = <DateTime, List<Task>>{};
+    for (final t in tasks) {
+      map.putIfAbsent(dayOf(t.due!), () => []).add(t);
+    }
+    return map;
   }
 }
 
@@ -139,34 +183,43 @@ class _FilterPill extends StatelessWidget {
   }
 }
 
-/// Swipe left to snooze to tomorrow.
-class _SwipeToSnooze extends ConsumerWidget {
-  const _SwipeToSnooze({required this.task, required this.child});
+/// Swipe left → snooze sheet; swipe right → delete with undo.
+class _SwipeActions extends ConsumerWidget {
+  const _SwipeActions({required this.task, required this.child, required this.onDeleted, required this.onRestored});
   final Task task;
   final Widget child;
+  final VoidCallback onDeleted;
+  final VoidCallback onRestored;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
-    if (task.done) return child;
+    Widget bg(Alignment align, IconData icon, String label, Color fg, Color bg) => Container(
+          alignment: align,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(AppRadius.md)),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, color: fg, size: 20),
+            Text(label, style: AppText.caption.copyWith(color: fg)),
+          ]),
+        );
+
     return Dismissible(
-      key: ValueKey('snooze-${task.id}-${task.due}'),
-      direction: DismissDirection.endToStart,
-      confirmDismiss: (_) async {
-        await ref.read(taskRepositoryProvider).snooze(task.id);
-        if (!context.mounted) return false;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã hoãn "${task.title}" sang mai')));
-        return false;
+      key: ValueKey('task-${task.id}'),
+      direction: task.done ? DismissDirection.startToEnd : DismissDirection.horizontal,
+      background: bg(Alignment.centerLeft, Icons.delete_outline_rounded, 'Xoá', c.danger, c.dangerSoft),
+      secondaryBackground: bg(Alignment.centerRight, Icons.schedule_rounded, 'Hoãn', c.warning, c.warningSoft),
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.endToStart) {
+          await TaskActions.schedule(context, ref, task, allowClear: true);
+          return false; // the row moves via the DB stream
+        }
+        return true;
       },
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(color: c.warningSoft, borderRadius: BorderRadius.circular(AppRadius.md)),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.schedule_rounded, color: c.warning, size: 18),
-          Text('Mai', style: AppText.caption.copyWith(color: c.warning)),
-        ]),
-      ),
+      onDismissed: (_) {
+        onDeleted();
+        TaskActions.delete(context, ref, task, onUndo: onRestored);
+      },
       child: child,
     );
   }

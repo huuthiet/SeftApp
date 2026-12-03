@@ -15,6 +15,21 @@ const weekdayShort = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 /// "Thứ Tư, 2 tháng 12"
 String formatLongDate(DateTime d) => '${_weekdays[d.weekday - 1]}, ${d.day} tháng ${d.month}';
 
+/// "Hôm nay", "Ngày mai", "Hôm qua", otherwise "T5 3/12" (adds the year if different).
+String formatDayLabel(DateTime d, {DateTime? now}) {
+  final n = now ?? DateTime.now();
+  final diff = DateTime(d.year, d.month, d.day).difference(DateTime(n.year, n.month, n.day)).inDays;
+  return switch (diff) {
+    0 => 'Hôm nay',
+    1 => 'Ngày mai',
+    -1 => 'Hôm qua',
+    _ => '${weekdayShort[d.weekday - 1]} ${d.day}/${d.month}${d.year != n.year ? '/${d.year}' : ''}',
+  };
+}
+
+/// Day label plus time when [hasTime], e.g. "Ngày mai · 17:00".
+String formatDue(DateTime d, {bool hasTime = false}) => hasTime ? '${formatDayLabel(d)} · ${formatTime(d)}' : formatDayLabel(d);
+
 String formatTime(DateTime d) =>
     '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 

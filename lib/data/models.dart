@@ -30,6 +30,9 @@ class Task {
     this.postponedCount = 0,
     this.measure,
     this.recurrence,
+    this.parentId,
+    this.subtasks = const [],
+    this.createdAt,
   });
 
   final int id;
@@ -42,10 +45,18 @@ class Task {
   final DateTime? completedAt;
   final int postponedCount;
   final Measure? measure;
+
+  /// Raw rule; parse with `Recurrence.parse`.
   final String? recurrence;
+  final int? parentId;
+
+  /// Subtasks (only filled for top-level tasks), oldest first.
+  final List<Task> subtasks;
+  final DateTime? createdAt;
 
   bool get done => completedAt != null;
   bool get recurring => recurrence != null;
+  int get subtasksDone => subtasks.where((s) => s.done).length;
 
   bool isOverdue(DateTime now) {
     if (done || due == null) return false;

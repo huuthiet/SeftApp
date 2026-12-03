@@ -38,9 +38,12 @@ class Tasks extends Table {
   IntColumn get measureTarget => integer().nullable()();
   TextColumn get measureUnit => text().nullable()();
 
-  /// Recurrence rule (step 2), e.g. "daily", "weekly:1,3,5", "monthly".
+  /// Recurrence rule, see `Recurrence` (e.g. "daily", "weekly:1,3,5", "monthly").
   TextColumn get recurrence => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  /// Parent task for subtasks (schema v2). Deleting a parent deletes its subtasks.
+  IntColumn get parentId => integer().nullable().references(Tasks, #id, onDelete: KeyAction.cascade)();
 }
 
 // ---------------------------------------------------------------------------

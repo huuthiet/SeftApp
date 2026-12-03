@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
+import '../../data/recurrence.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../utils/format.dart';
@@ -8,12 +9,15 @@ import 'primitives.dart';
 
 /// Figma component "TaskRow". Handles measured tasks (x/y with −/+) too.
 class TaskTile extends StatelessWidget {
-  const TaskTile({super.key, required this.task, this.onToggle, this.onStep, this.onTap});
+  const TaskTile({super.key, required this.task, this.onToggle, this.onStep, this.onTap, this.trailing});
 
   final Task task;
   final VoidCallback? onToggle;
   final void Function(int delta)? onStep;
   final VoidCallback? onTap;
+
+  /// Replaces the priority dot (e.g. a "schedule" button in Inbox).
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -58,13 +62,22 @@ class TaskTile extends StatelessWidget {
                       children: [
                         Icon(task.recurring ? Icons.repeat_rounded : Icons.schedule_rounded, size: 14, color: metaColor),
                         Text(_meta(now), style: AppText.caption.copyWith(color: metaColor)),
+                        if (task.postponedCount >= 2 && !task.done)
+                          Text('· dời ${task.postponedCount} lần', style: AppText.caption.copyWith(color: c.warning)),
+                        if (task.subtasks.isNotEmpty) ...[
+                          Icon(Icons.checklist_rounded, size: 14, color: c.textMuted),
+                          Text('${task.subtasksDone}/${task.subtasks.length}', style: AppText.caption.copyWith(color: c.textMuted)),
+                        ],
+                        if (task.note != null) Icon(Icons.notes_rounded, size: 14, color: c.textMuted),
                         for (final t in task.tags) TagChip('#$t'),
                       ],
                     ),
                   ],
                 ),
               ),
-              if (m != null && onStep != null && !task.done)
+              if (trailing != null && !task.done)
+                trailing!
+              else if (m != null && onStep != null && !task.done)
                 _Stepper(onStep: onStep!)
               else if (priorityColor != null && !task.done)
                 Container(width: 8, height: 8, decoration: BoxDecoration(color: priorityColor, shape: BoxShape.circle)),
@@ -80,28 +93,26 @@ class TaskTile extends StatelessWidget {
   }
 
   String _meta(DateTime now) {
-    if (task.done) return task.due != null && task.hasTime ? 'Đã xong · ${formatTime(task.due!)}' : 'Đã xong';
+    final done = task.completedAt;
+    if (done != null) return 'Đã xong · ${formatTime(done)}';
     final parts = <String>[];
     final due = task.due;
-    if (task.recurring) parts.add('Hằng ngày');
+    final rule = Recurrence.parse(task.recurrence);
+    if (rule != null) parts.add(rule.label());
     if (due != null) {
       final today = DateTime(now.year, now.month, now.day);
-      final d = DateTime(due.year, due.month, due.day);
-      final diff = d.difference(today).inDays;
+      final diff = DateTime(due.year, due.month, due.day).difference(today).inDays;
       if (diff < 0) {
         parts.add(diff == -1 ? 'Quá hạn 1 ngày' : 'Quá hạn ${-diff} ngày');
-      } else if (task.hasTime) {
-        parts.add(formatTime(due));
-      } else if (diff == 1) {
-        parts.add('Ngày mai');
-      } else if (diff > 1) {
-        parts.add('${due.day}/${due.month}');
+      } else if (diff == 0) {
+        parts.add(task.hasTime ? formatTime(due) : 'Hôm nay');
+      } else {
+        parts.add(formatDue(due, hasTime: task.hasTime));
       }
     }
-    if (task.postponedCount >= 2) parts.add('đã dời ${task.postponedCount} lần');
     final m = task.measure;
     if (m != null) parts.add('${m.current}/${m.target} ${m.unit}');
-    return parts.isEmpty ? 'Bất kỳ lúc nào' : parts.join(' · ');
+    return parts.isEmpty ? 'Chưa có hạn' : parts.join(' · ');
   }
 }
 

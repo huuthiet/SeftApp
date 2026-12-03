@@ -8,6 +8,7 @@ import '../../core/utils/format.dart';
 import '../../core/widgets/primitives.dart';
 import '../../core/widgets/rows.dart';
 import '../../data/providers.dart';
+import '../tasks/task_actions.dart';
 
 /// Figma screen "01 · Hôm nay".
 class TodayScreen extends ConsumerWidget {
@@ -65,7 +66,8 @@ class TodayScreen extends ConsumerWidget {
           for (final t in todayTasks) ...[
             TaskTile(
               task: t,
-              onToggle: () => taskRepo.toggleDone(t.id),
+              onTap: () => context.push('/task/${t.id}'),
+              onToggle: () => TaskActions.toggle(context, ref, t),
               onStep: (d) => taskRepo.step(t.id, d),
             ),
             const SizedBox(height: 8),

@@ -26,6 +26,11 @@ final financeRepositoryProvider = Provider((ref) => FinanceRepository(ref.watch(
 
 final tasksProvider = StreamProvider<List<Task>>((ref) => ref.watch(taskRepositoryProvider).watchAll());
 
+/// A single top-level task (with subtasks) from [tasksProvider].
+final taskByIdProvider = Provider.family<Task?, int>(
+  (ref, id) => ref.watch(tasksProvider).value?.where((t) => t.id == id).firstOrNull,
+);
+
 final habitsProvider = StreamProvider<List<Habit>>((ref) => ref.watch(habitRepositoryProvider).watchAll());
 
 final accountsProvider = StreamProvider<List<Account>>((ref) => ref.watch(financeRepositoryProvider).watchAccounts());

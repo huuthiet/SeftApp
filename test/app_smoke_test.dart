@@ -38,9 +38,29 @@ void main() {
     expect(find.text('Việc cần làm'), findsOneWidget);
     expect(find.text('Gọi điện cho mẹ'), findsOneWidget); // from DB demo seed
 
+    // Overdue demo task was rolled to today on launch.
+    final rolled = await tester.runAsync(
+      () => (db.select(db.tasks)..where((t) => t.title.equals('Nộp báo cáo tháng'))).getSingle(),
+    );
+    expect(rolled!.postponedCount, 4);
+
     await tester.tap(find.text('Việc').last);
     await settle();
     expect(find.text('Công việc'), findsOneWidget);
+
+    // Open a task's detail page, add a subtask, go back.
+    await tester.tap(find.text('Đi chợ cuối tuần'));
+    await settle();
+    expect(find.text('Chi tiết việc'), findsOneWidget);
+    expect(find.text('Sữa tươi'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Thêm việc con'), 'Bánh mì');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle();
+    expect(find.text('Bánh mì'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await settle();
+    expect(find.text('Công việc'), findsOneWidget);
+    expect(find.text('1/4'), findsOneWidget); // subtask progress on the row
 
     await tester.tap(find.text('Thói quen').last);
     await settle();

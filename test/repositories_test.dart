@@ -79,6 +79,96 @@ void main() {
       await repo.add(title: 'A');
       expect((await stream.first).map((t) => t.title), ['A']);
     });
+
+    test('subtasks are nested under their parent, not listed at top level', () async {
+      final p = await repo.add(title: 'Chuẩn bị chuyến đi');
+      final s1 = await repo.addSubtask(p, 'Đặt vé');
+      await repo.addSubtask(p, 'Xếp đồ');
+      await repo.toggleDone(s1);
+      final all = await repo.watchAll().first;
+      expect(all.map((t) => t.title), ['Chuẩn bị chuyến đi']);
+      expect(all.single.subtasks.map((s) => s.title), ['Đặt vé', 'Xếp đồ']);
+      expect(all.single.subtasksDone, 1);
+    });
+
+    test('completing a recurring task spawns the next occurrence; undo reverts', () async {
+      final due = today().add(const Duration(hours: 7));
+      final id = await repo.add(title: 'Uống thuốc', due: due, hasTime: true, recurrence: 'daily',
+          measure: const Measure(current: 2, target: 3, unit: 'viên'));
+      await repo.addSubtask(id, 'Sáng');
+
+      final res = await repo.toggleDone(id);
+      expect(res.nextId, isNotNull);
+      final next = (await repo.byId(res.nextId!))!;
+      expect(next.due, addDays(today(), 1).add(const Duration(hours: 7)));
+      expect(next.recurrence, 'daily');
+      expect(next.done, isFalse);
+      expect(next.measure!.current, 0);
+      expect(next.subtasks.single.title, 'Sáng');
+      final old = (await repo.byId(id))!;
+      expect(old.done, isTrue);
+      expect(old.recurrence, isNull); // rule moved to the new occurrence
+
+      await repo.undoComplete(id, res);
+      expect(await repo.byId(res.nextId!), isNull);
+      final restored = (await repo.byId(id))!;
+      expect(restored.done, isFalse);
+      expect(restored.recurrence, 'daily');
+    });
+
+    test('rollOverdue moves unfinished overdue tasks to today once', () async {
+      final a = await repo.add(title: 'Quá hạn', due: addDays(today(), -3).add(const Duration(hours: 9)), hasTime: true);
+      final b = await repo.add(title: 'Đã xong', due: addDays(today(), -2));
+      await repo.toggleDone(b);
+      await repo.add(title: 'Mai', due: addDays(today(), 1));
+
+      expect(await repo.rollOverdue(), 1);
+      expect(await repo.rollOverdue(), 0); // idempotent within the day
+      final t = (await repo.byId(a))!;
+      expect(t.due, today().add(const Duration(hours: 9)));
+      expect(t.postponedCount, 1);
+      expect((await repo.byId(b))!.due, addDays(today(), -2)); // done tasks untouched
+    });
+
+    test('snoozeTo counts postponement only when moving later', () async {
+      final id = await repo.add(title: 'X', due: today());
+      await repo.snoozeTo(id, addDays(today(), 7));
+      expect((await repo.byId(id))!.postponedCount, 1);
+      await repo.snoozeTo(id, today());
+      expect((await repo.byId(id))!.postponedCount, 1);
+      final inbox = await repo.add(title: 'Inbox');
+      await repo.snoozeTo(inbox, today()); // scheduling an inbox item is not a postponement
+      expect((await repo.byId(inbox))!.postponedCount, 0);
+    });
+
+    test('edit fields', () async {
+      final id = await repo.add(title: 'Cũ');
+      await repo.rename(id, 'Mới');
+      await repo.setNote(id, 'ghi chú');
+      await repo.setDue(id, DateTime(2026, 12, 24, 19, 30), hasTime: true);
+      await repo.setPriority(id, Priority.p1);
+      await repo.setTags(id, ['nhà', 'lễ']);
+      var t = (await repo.byId(id))!;
+      expect([t.title, t.note, t.due, t.hasTime, t.priority, t.tags],
+          ['Mới', 'ghi chú', DateTime(2026, 12, 24, 19, 30), true, Priority.p1, ['nhà', 'lễ']]);
+      await repo.setDue(id, null);
+      await repo.setNote(id, '  ');
+      t = (await repo.byId(id))!;
+      expect(t.due, isNull);
+      expect(t.hasTime, isFalse);
+      expect(t.note, isNull);
+    });
+
+    test('delete with subtasks, then restore', () async {
+      final p = await repo.add(title: 'Cha', tags: const ['a']);
+      await repo.addSubtask(p, 'Con');
+      final snap = await repo.delete(p);
+      expect(await db.select(db.tasks).get(), isEmpty); // cascade
+      await repo.restore(snap!);
+      final t = (await repo.byId(p))!;
+      expect(t.tags, ['a']);
+      expect(t.subtasks.single.title, 'Con');
+    });
   });
 
   group('HabitRepository', () {

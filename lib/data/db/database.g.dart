@@ -164,6 +164,20 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     requiredDuringInsert: false,
     defaultValue: currentDateAndTime,
   );
+  static const VerificationMeta _parentIdMeta = const VerificationMeta(
+    'parentId',
+  );
+  @override
+  late final GeneratedColumn<int> parentId = GeneratedColumn<int>(
+    'parent_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES tasks (id) ON DELETE CASCADE',
+    ),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -180,6 +194,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     measureUnit,
     recurrence,
     createdAt,
+    parentId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -285,6 +300,12 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
     }
+    if (data.containsKey('parent_id')) {
+      context.handle(
+        _parentIdMeta,
+        parentId.isAcceptableOrUnknown(data['parent_id']!, _parentIdMeta),
+      );
+    }
     return context;
   }
 
@@ -352,6 +373,10 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      parentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}parent_id'],
+      ),
     );
   }
 
@@ -382,9 +407,12 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
   final int? measureTarget;
   final String? measureUnit;
 
-  /// Recurrence rule (step 2), e.g. "daily", "weekly:1,3,5", "monthly".
+  /// Recurrence rule, see `Recurrence` (e.g. "daily", "weekly:1,3,5", "monthly").
   final String? recurrence;
   final DateTime createdAt;
+
+  /// Parent task for subtasks (schema v2). Deleting a parent deletes its subtasks.
+  final int? parentId;
   const TaskRow({
     required this.id,
     required this.title,
@@ -400,6 +428,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     this.measureUnit,
     this.recurrence,
     required this.createdAt,
+    this.parentId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -434,6 +463,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       map['recurrence'] = Variable<String>(recurrence);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || parentId != null) {
+      map['parent_id'] = Variable<int>(parentId);
+    }
     return map;
   }
 
@@ -463,6 +495,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           ? const Value.absent()
           : Value(recurrence),
       createdAt: Value(createdAt),
+      parentId: parentId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(parentId),
     );
   }
 
@@ -486,6 +521,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       measureUnit: serializer.fromJson<String?>(json['measureUnit']),
       recurrence: serializer.fromJson<String?>(json['recurrence']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      parentId: serializer.fromJson<int?>(json['parentId']),
     );
   }
   @override
@@ -506,6 +542,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       'measureUnit': serializer.toJson<String?>(measureUnit),
       'recurrence': serializer.toJson<String?>(recurrence),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'parentId': serializer.toJson<int?>(parentId),
     };
   }
 
@@ -524,6 +561,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     Value<String?> measureUnit = const Value.absent(),
     Value<String?> recurrence = const Value.absent(),
     DateTime? createdAt,
+    Value<int?> parentId = const Value.absent(),
   }) => TaskRow(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -543,6 +581,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     measureUnit: measureUnit.present ? measureUnit.value : this.measureUnit,
     recurrence: recurrence.present ? recurrence.value : this.recurrence,
     createdAt: createdAt ?? this.createdAt,
+    parentId: parentId.present ? parentId.value : this.parentId,
   );
   TaskRow copyWithCompanion(TasksCompanion data) {
     return TaskRow(
@@ -572,6 +611,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           ? data.recurrence.value
           : this.recurrence,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      parentId: data.parentId.present ? data.parentId.value : this.parentId,
     );
   }
 
@@ -591,7 +631,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           ..write('measureTarget: $measureTarget, ')
           ..write('measureUnit: $measureUnit, ')
           ..write('recurrence: $recurrence, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('parentId: $parentId')
           ..write(')'))
         .toString();
   }
@@ -612,6 +653,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     measureUnit,
     recurrence,
     createdAt,
+    parentId,
   );
   @override
   bool operator ==(Object other) =>
@@ -630,7 +672,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           other.measureTarget == this.measureTarget &&
           other.measureUnit == this.measureUnit &&
           other.recurrence == this.recurrence &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.parentId == this.parentId);
 }
 
 class TasksCompanion extends UpdateCompanion<TaskRow> {
@@ -648,6 +691,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
   final Value<String?> measureUnit;
   final Value<String?> recurrence;
   final Value<DateTime> createdAt;
+  final Value<int?> parentId;
   const TasksCompanion({
     this.id = const Value.absent(),
     this.title = const Value.absent(),
@@ -663,6 +707,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.measureUnit = const Value.absent(),
     this.recurrence = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.parentId = const Value.absent(),
   });
   TasksCompanion.insert({
     this.id = const Value.absent(),
@@ -679,6 +724,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.measureUnit = const Value.absent(),
     this.recurrence = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.parentId = const Value.absent(),
   }) : title = Value(title);
   static Insertable<TaskRow> custom({
     Expression<int>? id,
@@ -695,6 +741,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Expression<String>? measureUnit,
     Expression<String>? recurrence,
     Expression<DateTime>? createdAt,
+    Expression<int>? parentId,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -711,6 +758,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       if (measureUnit != null) 'measure_unit': measureUnit,
       if (recurrence != null) 'recurrence': recurrence,
       if (createdAt != null) 'created_at': createdAt,
+      if (parentId != null) 'parent_id': parentId,
     });
   }
 
@@ -729,6 +777,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Value<String?>? measureUnit,
     Value<String?>? recurrence,
     Value<DateTime>? createdAt,
+    Value<int?>? parentId,
   }) {
     return TasksCompanion(
       id: id ?? this.id,
@@ -745,6 +794,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       measureUnit: measureUnit ?? this.measureUnit,
       recurrence: recurrence ?? this.recurrence,
       createdAt: createdAt ?? this.createdAt,
+      parentId: parentId ?? this.parentId,
     );
   }
 
@@ -795,6 +845,9 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (parentId.present) {
+      map['parent_id'] = Variable<int>(parentId.value);
+    }
     return map;
   }
 
@@ -814,7 +867,8 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
           ..write('measureTarget: $measureTarget, ')
           ..write('measureUnit: $measureUnit, ')
           ..write('recurrence: $recurrence, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('parentId: $parentId')
           ..write(')'))
         .toString();
   }
@@ -3619,6 +3673,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
     WritePropagation(
       on: TableUpdateQuery.onTableName(
+        'tasks',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('tasks', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
         'habits',
         limitUpdateKind: UpdateKind.delete,
       ),
@@ -3670,6 +3731,7 @@ typedef $$TasksTableCreateCompanionBuilder = TasksCompanion Function({
   Value<String?> measureUnit,
   Value<String?> recurrence,
   Value<DateTime> createdAt,
+  Value<int?> parentId,
 });
 typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
   Value<int> id,
@@ -3686,7 +3748,30 @@ typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
   Value<String?> measureUnit,
   Value<String?> recurrence,
   Value<DateTime> createdAt,
+  Value<int?> parentId,
 });
+
+final class $$TasksTableReferences
+    extends BaseReferences<_$AppDatabase, $TasksTable, TaskRow> {
+  $$TasksTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $TasksTable _parentIdTable(_$AppDatabase db) =>
+      db.tasks.createAlias('tasks__parent_id__tasks__id');
+
+  $$TasksTableProcessedTableManager? get parentId {
+    final $_column = $_itemColumn<int>('parent_id');
+    if ($_column == null) return null;
+    final manager = $$TasksTableTableManager(
+      $_db,
+      $_db.tasks,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_parentIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
 
 class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
   $$TasksTableFilterComposer({
@@ -3766,6 +3851,29 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
     column: $table.createdAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$TasksTableFilterComposer get parentId {
+    final $$TasksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.parentId,
+      referencedTable: $db.tasks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TasksTableFilterComposer(
+            $db: $db,
+            $table: $db.tasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$TasksTableOrderingComposer
@@ -3846,6 +3954,29 @@ class $$TasksTableOrderingComposer
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$TasksTableOrderingComposer get parentId {
+    final $$TasksTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.parentId,
+      referencedTable: $db.tasks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TasksTableOrderingComposer(
+            $db: $db,
+            $table: $db.tasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$TasksTableAnnotationComposer
@@ -3910,6 +4041,29 @@ class $$TasksTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$TasksTableAnnotationComposer get parentId {
+    final $$TasksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.parentId,
+      referencedTable: $db.tasks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TasksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.tasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$TasksTableTableManager
@@ -3923,9 +4077,9 @@ class $$TasksTableTableManager
           $$TasksTableAnnotationComposer,
           $$TasksTableCreateCompanionBuilder,
           $$TasksTableUpdateCompanionBuilder,
-          (TaskRow, BaseReferences<_$AppDatabase, $TasksTable, TaskRow>),
+          (TaskRow, $$TasksTableReferences),
           TaskRow,
-          PrefetchHooks Function()
+          PrefetchHooks Function({bool parentId})
         > {
   $$TasksTableTableManager(_$AppDatabase db, $TasksTable table)
     : super(
@@ -3954,6 +4108,7 @@ class $$TasksTableTableManager
                 Value<String?> measureUnit = const Value.absent(),
                 Value<String?> recurrence = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<int?> parentId = const Value.absent(),
               }) => TasksCompanion(
                 id: id,
                 title: title,
@@ -3969,6 +4124,7 @@ class $$TasksTableTableManager
                 measureUnit: measureUnit,
                 recurrence: recurrence,
                 createdAt: createdAt,
+                parentId: parentId,
               ),
           createCompanionCallback:
               ({
@@ -3986,6 +4142,7 @@ class $$TasksTableTableManager
                 Value<String?> measureUnit = const Value.absent(),
                 Value<String?> recurrence = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<int?> parentId = const Value.absent(),
               }) => TasksCompanion.insert(
                 id: id,
                 title: title,
@@ -4001,20 +4158,56 @@ class $$TasksTableTableManager
                 measureUnit: measureUnit,
                 recurrence: recurrence,
                 createdAt: createdAt,
+                parentId: parentId,
               ),
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
                   e.readTable<$TasksTable, TaskRow>(table),
-                  BaseReferences<_$AppDatabase, $TasksTable, TaskRow>(
-                    db,
-                    table,
-                    e,
-                  ),
+                  $$TasksTableReferences(db, table, e),
                 ),
               )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback: ({parentId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (parentId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.parentId,
+                        referencedTable: $$TasksTableReferences._parentIdTable(
+                          db,
+                        ),
+                        referencedColumn: $$TasksTableReferences
+                            ._parentIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
         ),
       );
 }
@@ -4029,9 +4222,9 @@ typedef $$TasksTableProcessedTableManager =
       $$TasksTableAnnotationComposer,
       $$TasksTableCreateCompanionBuilder,
       $$TasksTableUpdateCompanionBuilder,
-      (TaskRow, BaseReferences<_$AppDatabase, $TasksTable, TaskRow>),
+      (TaskRow, $$TasksTableReferences),
       TaskRow,
-      PrefetchHooks Function()
+      PrefetchHooks Function({bool parentId})
     >;
 typedef $$HabitsTableCreateCompanionBuilder = HabitsCompanion Function({
   Value<int> id,

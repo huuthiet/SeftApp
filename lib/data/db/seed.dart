@@ -61,6 +61,14 @@ abstract final class Seed {
           TasksCompanion.insert(title: 'Họp sprint planning', due: Value(addDays(t, 1).add(const Duration(hours: 9))), hasTime: const Value(true), tags: const Value(['work']), priority: const Value(2)),
           TasksCompanion.insert(title: 'Đặt lịch khám răng', due: Value(addDays(t, 1))),
           TasksCompanion.insert(title: 'Ý tưởng: widget màn hình chính'),
+          TasksCompanion.insert(title: 'Tập gym', due: Value(t.add(const Duration(hours: 18))), hasTime: const Value(true), recurrence: const Value('weekly:1,3,5'), tags: const Value(['sức-khoẻ'])),
+        ]));
+    final shopping = await (db.select(db.tasks)..where((x) => x.title.equals('Đi chợ cuối tuần'))).getSingle();
+    await (db.update(db.tasks)..where((x) => x.id.equals(shopping.id)))
+        .write(const TasksCompanion(note: Value('Ghé siêu thị gần nhà, nhớ mang túi.')));
+    await db.batch((b) => b.insertAll(db.tasks, [
+          for (final (i, s) in ['Rau xanh', 'Trứng', 'Sữa tươi'].indexed)
+            TasksCompanion.insert(title: s, parentId: Value(shopping.id), completedAt: Value(i == 0 ? t : null)),
         ]));
 
     // Habits + ~16 weeks of logs (deterministic pseudo-random)
