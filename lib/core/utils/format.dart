@@ -65,3 +65,16 @@ String greeting(DateTime now) {
   if (h < 18) return 'Chào buổi chiều!';
   return 'Chào buổi tối!';
 }
+
+/// Money typed by hand: "80000", "80.000", "80k", "1,5tr" -> VND (0 when
+/// it can't be read).
+int parseMoney(String text) {
+  final t = text.trim().toLowerCase().replaceAll(' ', '');
+  final m = RegExp(r'^(\d+(?:[.,]\d+)?)(k|nghìn|tr|triệu)$').firstMatch(t);
+  if (m != null) {
+    final n = double.parse(m.group(1)!.replaceAll(',', '.'));
+    return (n * (m.group(2)!.startsWith('k') || m.group(2) == 'nghìn' ? 1000 : 1000000)).round();
+  }
+  final digits = t.replaceAll(RegExp(r'[^0-9]'), '');
+  return digits.isEmpty ? 0 : int.parse(digits);
+}

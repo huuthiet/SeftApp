@@ -175,5 +175,57 @@ abstract final class Seed {
         EventsCompanion.insert(title: 'Sinh nhật mẹ', start: addDays(t, 2), end: addDays(t, 3), allDay: const Value(true)),
       ]);
     });
+
+    // Phase 3: focus sessions + a little data in every optional module.
+    final reading = await (db.select(db.tasks)..where((x) => x.title.like('Đọc%'))).getSingle();
+    await db.batch((b) {
+      for (var i = 6; i >= 0; i--) {
+        final d = addDays(t, -i).add(const Duration(hours: 9));
+        if (i % 3 == 2) continue;
+        b.insert(db.focusSessions, FocusSessionsCompanion.insert(
+          taskId: Value(i == 0 ? reading.id : null),
+          label: Value(i == 0 ? reading.title : 'Viết báo cáo'),
+          tags: Value(i == 0 ? const <String>[] : const ['work']),
+          start: d,
+          minutes: 25,
+          plannedMinutes: 25,
+        ));
+      }
+      for (var i = 20; i >= 0; i -= 2) {
+        b.insert(db.healthEntries, HealthEntriesCompanion.insert(day: addDays(t, -i), metric: 'weight', value: 64.0 - (20 - i) * 0.08));
+        b.insert(db.healthEntries, HealthEntriesCompanion.insert(day: addDays(t, -i), metric: 'sleep', value: 6.5 + (i % 4) * 0.5));
+      }
+      b.insertAll(db.books, [
+        BooksCompanion.insert(title: 'Atomic Habits', author: const Value('James Clear'), status: const Value('reading'), pages: const Value(320), currentPage: const Value(128), startedAt: Value(addDays(t, -10))),
+        BooksCompanion.insert(title: 'Deep Work', author: const Value('Cal Newport'), status: const Value('want'), pages: const Value(296)),
+        BooksCompanion.insert(title: 'Đắc nhân tâm', author: const Value('Dale Carnegie'), status: const Value('done'), pages: const Value(320), currentPage: const Value(320), rating: const Value(4), finishedAt: Value(addDays(t, -30))),
+      ]);
+      b.insertAll(db.shoppingItems, [
+        ShoppingItemsCompanion.insert(name: 'Sữa tươi', qty: const Value('x2')),
+        ShoppingItemsCompanion.insert(name: 'Trứng gà', qty: const Value('10quả')),
+        ShoppingItemsCompanion.insert(name: 'Rau cải', done: const Value(true)),
+      ]);
+    });
+    final deck = await db.into(db.decks).insert(DecksCompanion.insert(name: 'Từ vựng tiếng Anh'));
+    await db.batch((b) => b.insertAll(db.flashcards, [
+          for (final (f, back) in [('resilient', 'kiên cường'), ('procrastinate', 'trì hoãn'), ('habit', 'thói quen')])
+            FlashcardsCompanion.insert(deckId: deck, front: f, back: back, due: t),
+        ]));
+    final workout = await db.into(db.workouts).insert(WorkoutsCompanion.insert(day: addDays(t, -2)));
+    await db.batch((b) => b.insertAll(db.workoutSets, [
+          for (final (i, (ex, reps, kg)) in [('Squat', 5, 80.0), ('Squat', 5, 85.0), ('Bench press', 8, 50.0)].indexed)
+            WorkoutSetsCompanion.insert(workoutId: workout, exercise: ex, reps: reps, weight: Value(kg), sortOrder: Value(i)),
+        ]));
+    final bike = await db.into(db.vehicles).insert(VehiclesCompanion.insert(name: 'Vision'));
+    await db.batch((b) => b.insertAll(db.vehicleLogs, [
+          VehicleLogsCompanion.insert(vehicleId: bike, kind: 'fuel', day: addDays(t, -20), odometer: const Value(12000), liters: const Value(4.0), cost: 92000),
+          VehicleLogsCompanion.insert(vehicleId: bike, kind: 'fuel', day: addDays(t, -8), odometer: const Value(12180), liters: const Value(3.8), cost: 88000),
+          VehicleLogsCompanion.insert(vehicleId: bike, kind: 'service', day: addDays(t, -5), odometer: const Value(12230), cost: 150000, note: const Value('Thay nhớt')),
+        ]));
+    final trip = await db.into(db.splitGroups).insert(SplitGroupsCompanion.insert(name: 'Đà Lạt cuối tuần', members: const ['Tôi', 'An', 'Bình']));
+    await db.batch((b) => b.insertAll(db.splitExpenses, [
+          SplitExpensesCompanion.insert(groupId: trip, title: 'Homestay', amount: 1500000, payer: 'Tôi', participants: const ['Tôi', 'An', 'Bình'], day: addDays(t, -3)),
+          SplitExpensesCompanion.insert(groupId: trip, title: 'Lẩu gà lá é', amount: 450000, payer: 'An', participants: const ['Tôi', 'An', 'Bình'], day: addDays(t, -3)),
+        ]));
   }
 }

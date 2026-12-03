@@ -196,6 +196,7 @@ void main() {
     await tester.tap(find.text('Tối'));
     await settle();
     expect(Theme.of(tester.element(find.text('Cài đặt'))).brightness, Brightness.dark);
+    await tester.scrollUntilVisible(find.text('Khoá bằng mã PIN'), 300, scrollable: find.byType(Scrollable).last);
     await tester.tap(find.text('Khoá bằng mã PIN'));
     await settle();
     for (final pass in [1, 2]) {

@@ -12,6 +12,7 @@ import '../../data/calendar.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/phase2_repository.dart';
+import 'google_calendar_sync.dart';
 
 enum _View { month, week, day }
 
@@ -64,7 +65,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Lịch'),
-        actions: [TextButton(onPressed: () => setState(() => _day = today()), child: const Text('Hôm nay'))],
+        actions: [
+          if (ref.watch(googleCalendarProvider).connected)
+            ref.watch(googleCalendarProvider).syncing
+                ? const Padding(padding: EdgeInsets.all(16), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
+                : IconButton(
+                    tooltip: 'Đồng bộ Google Calendar',
+                    onPressed: () => ref.read(googleCalendarProvider.notifier).sync(interactive: true),
+                    icon: const Icon(Icons.sync_rounded),
+                  ),
+          TextButton(onPressed: () => setState(() => _day = today()), child: const Text('Hôm nay')),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showEventSheet(context, day: _day),

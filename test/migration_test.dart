@@ -24,7 +24,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 7);
+    await verifier.migrateAndValidate(db, 9);
 
     final rows = await db.select(db.tasks).get();
     expect(rows.single.title, 'Việc cũ');
@@ -49,7 +49,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 7);
+    await verifier.migrateAndValidate(db, 9);
     final h = await db.select(db.habits).getSingle();
     expect([h.name, h.target, h.unit, h.pausedAt], ['Uống nước', 8, 'ly', null]);
     expect(await db.select(db.habitLogs).get(), hasLength(1));
@@ -69,7 +69,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 7);
+    await verifier.migrateAndValidate(db, 9);
     final c = await db.select(db.categories).getSingle();
     expect([c.name, c.colorIndex], ['Ăn uống', null]);
     final t = await db.select(db.transactions).getSingle();
@@ -90,7 +90,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 7);
+    await verifier.migrateAndValidate(db, 9);
     final notes = await (db.select(db.notes)..orderBy([(n) => OrderingTerm.asc(n.id)])).get();
     expect(notes.map((n) => n.body), ['Ý tưởng app', 'Sách hay\nAtomic Habits']);
     expect(notes.first.createdAt, DateTime.fromMillisecondsSinceEpoch(1764633600 * 1000));
@@ -109,7 +109,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 7);
+    await verifier.migrateAndValidate(db, 9);
     final h = await db.select(db.habits).getSingle();
     expect([h.name, h.reminderMinutes], ['Đọc sách', null]);
     await (db.update(db.habits)..where((x) => x.id.equals(1))).write(const HabitsCompanion(reminderMinutes: Value(1200)));
@@ -127,7 +127,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 7);
+    await verifier.migrateAndValidate(db, 9);
     final t = await db.select(db.tasks).getSingle();
     expect([t.title, t.durationMinutes], ['Họp', null]);
     await db.into(db.goals).insert(GoalsCompanion.insert(title: 'G', kind: 'manual', target: 1, startDate: DateTime(2026)));
@@ -137,10 +137,38 @@ void main() {
     await db.close();
   });
 
+  test('v7 -> v8 adds focus sessions and module tables', () async {
+    final schema = await verifier.schemaAt(7);
+    final old = GeneratedHelper().databaseForVersion(schema.newConnection(), 7);
+    await old.customStatement("INSERT INTO goals (title, kind, target, unit, start_date, habit_measure, manual_value, archived, created_at) "
+        "VALUES ('G', 'manual', 1, '', 1764633600, 'days', 0, 0, 1764633600)");
+    await old.close();
+
+    final db = AppDatabase(executor: schema.newConnection());
+    await verifier.migrateAndValidate(db, 9);
+    expect((await db.select(db.goals).getSingle()).title, 'G');
+    await db.into(db.books).insert(BooksCompanion.insert(title: 'Sách'));
+    expect(await db.select(db.books).get(), hasLength(1));
+    await db.close();
+  });
+
+  test('v8 -> v9 adds Google sync columns to events', () async {
+    final schema = await verifier.schemaAt(8);
+    final old = GeneratedHelper().databaseForVersion(schema.newConnection(), 8);
+    await old.customStatement("INSERT INTO events (title, start, \"end\", all_day) VALUES ('Họp', 1764633600, 1764637200, 0)");
+    await old.close();
+
+    final db = AppDatabase(executor: schema.newConnection());
+    await verifier.migrateAndValidate(db, 9);
+    final e = await db.select(db.events).getSingle();
+    expect([e.title, e.externalId, e.deletedAt], ['Họp', null, null]);
+    await db.close();
+  });
+
   test('v1 -> latest in one go', () async {
     final schema = await verifier.schemaAt(1);
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 7);
+    await verifier.migrateAndValidate(db, 9);
     await db.close();
   });
 }

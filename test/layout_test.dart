@@ -47,6 +47,18 @@ const _routes = [
   '/review',
   '/review?kind=month',
   '/insights',
+  '/focus',
+  '/achievements',
+  '/m/health',
+  '/m/gym',
+  '/m/flashcards',
+  '/m/flashcards/1',
+  '/m/flashcards/1/review',
+  '/m/books',
+  '/m/shopping',
+  '/m/vehicle',
+  '/m/split',
+  '/m/split/1',
 ];
 
 class _Variant {
@@ -97,9 +109,11 @@ void main() {
           executor: DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true),
           seedDemoData: demo,
         );
-        SharedPreferences.setMockInitialValues(
-          v.dark ? {'settings.v1': '{"themeMode":"dark"}'} : {},
-        );
+        // Every optional module on, so "Tất cả" lists them all.
+        const modules = '"modules":["books","flashcards","gym","health","shopping","split","vehicle"]';
+        SharedPreferences.setMockInitialValues({
+          'settings.v1': v.dark ? '{"themeMode":"dark",$modules}' : '{$modules}',
+        });
         final prefs = (await tester.runAsync(SharedPreferences.getInstance))!;
 
         Future<void> settle() async {
@@ -144,7 +158,7 @@ void main() {
 
         for (final route in _routes) {
           current = route;
-          if (!demo && (route.startsWith('/task/') || route == '/goal/1' || route.startsWith('/habit/') && route != '/habit/new')) continue;
+          if (!demo && (route.startsWith('/task/') || route == '/goal/1' || route.startsWith('/m/flashcards/') || route == '/m/split/1' || route.startsWith('/habit/') && route != '/habit/new')) continue;
           appRouter.go(route);
           await settle();
           await shot('$label${route.replaceAll(RegExp('[/?=]'), '_')}');

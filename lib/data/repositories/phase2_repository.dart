@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../core/utils/dates.dart';
 import '../db/database.dart';
+import '../calendar_sync.dart';
 import '../goals.dart';
 import '../insights.dart';
 import '../review.dart';
@@ -98,13 +99,24 @@ class JournalRepository {
 // ---------------------------------------------------------------- events
 
 class CalendarEvent {
-  const CalendarEvent({required this.id, required this.title, required this.start, required this.end, this.allDay = false, this.note});
+  const CalendarEvent({
+    required this.id,
+    required this.title,
+    required this.start,
+    required this.end,
+    this.allDay = false,
+    this.note,
+    this.synced = false,
+  });
   final int id;
   final String title;
   final DateTime start;
   final DateTime end;
   final bool allDay;
   final String? note;
+
+  /// Linked to a Google Calendar event.
+  final bool synced;
 
   /// Whether the event touches [day].
   bool on(DateTime day) {
@@ -119,15 +131,22 @@ class EventRepository {
 
   $EventsTable get _e => _db.events;
 
-  /// Events overlapping [from, to).
+  /// Events overlapping [from, to) (deleted ones hidden).
   Stream<List<CalendarEvent>> watchRange(DateTime from, DateTime to) => (_db.select(_e)
-        ..where((e) => e.start.isSmallerThanValue(to) & e.end.isBiggerOrEqualValue(from))
+        ..where((e) => e.start.isSmallerThanValue(to) & e.end.isBiggerOrEqualValue(from) & e.deletedAt.isNull())
         ..orderBy([(e) => OrderingTerm.asc(e.start)]))
       .watch()
       .map((r) => r.map(_toEvent).toList());
 
   Future<int> add({required String title, required DateTime start, required DateTime end, bool allDay = false, String? note}) =>
-      _db.into(_e).insert(EventsCompanion.insert(title: title.trim(), start: start, end: end, allDay: Value(allDay), note: Value(note)));
+      _db.into(_e).insert(EventsCompanion.insert(
+            title: title.trim(),
+            start: start,
+            end: end,
+            allDay: Value(allDay),
+            note: Value(note),
+            updatedAt: Value(DateTime.now()),
+          ));
 
   Future<void> update(int id, {required String title, required DateTime start, required DateTime end, bool allDay = false, String? note}) =>
       (_db.update(_e)..where((e) => e.id.equals(id))).write(EventsCompanion(
@@ -136,12 +155,64 @@ class EventRepository {
         end: Value(end),
         allDay: Value(allDay),
         note: Value(note),
+        updatedAt: Value(DateTime.now()),
       ));
 
-  Future<void> delete(int id) => (_db.delete(_e)..where((e) => e.id.equals(id))).go();
+  /// Synced events become tombstones (deleted on Google at the next sync);
+  /// local-only ones are removed at once.
+  Future<void> delete(int id) => _db.transaction(() async {
+        final r = await (_db.select(_e)..where((e) => e.id.equals(id))).getSingleOrNull();
+        if (r == null) return;
+        if (r.externalId == null) {
+          await (_db.delete(_e)..where((e) => e.id.equals(id))).go();
+        } else {
+          await (_db.update(_e)..where((e) => e.id.equals(id))).write(EventsCompanion(deletedAt: Value(DateTime.now())));
+        }
+      });
+
+  // ------------------------------------------------------- for Google sync
+
+  /// Every event, tombstones included.
+  Future<List<LocalEvent>> allForSync() async => [
+        for (final r in await _db.select(_e).get())
+          LocalEvent(
+            id: r.id,
+            event: SyncEvent(title: r.title, start: r.start, end: r.end, allDay: r.allDay, note: r.note),
+            externalId: r.externalId,
+            updatedAt: r.updatedAt,
+            syncedAt: r.syncedAt,
+            deletedAt: r.deletedAt,
+          ),
+      ];
+
+  /// Stores a Google event locally (new or overwrite), marked as synced.
+  Future<void> saveFromRemote(RemoteEvent r, {int? localId}) {
+    final now = DateTime.now();
+    final c = EventsCompanion(
+      title: Value(r.event.title),
+      start: Value(r.event.start),
+      end: Value(r.event.end),
+      allDay: Value(r.event.allDay),
+      note: Value(r.event.note),
+      externalId: Value(r.id),
+      updatedAt: Value(now),
+      syncedAt: Value(now),
+      deletedAt: const Value(null),
+    );
+    return localId == null ? _db.into(_e).insert(c) : (_db.update(_e)..where((e) => e.id.equals(localId))).write(c);
+  }
+
+  /// After pushing: remember the Google id and the sync time.
+  Future<void> markSynced(int id, String externalId) {
+    final now = DateTime.now();
+    return (_db.update(_e)..where((e) => e.id.equals(id)))
+        .write(EventsCompanion(externalId: Value(externalId), syncedAt: Value(now), updatedAt: Value(now)));
+  }
+
+  Future<void> purge(int id) => (_db.delete(_e)..where((e) => e.id.equals(id))).go();
 
   static CalendarEvent _toEvent(EventRow r) =>
-      CalendarEvent(id: r.id, title: r.title, start: r.start, end: r.end, allDay: r.allDay, note: r.note);
+      CalendarEvent(id: r.id, title: r.title, start: r.start, end: r.end, allDay: r.allDay, note: r.note, synced: r.externalId != null);
 }
 
 // ---------------------------------------------------------------- reviews

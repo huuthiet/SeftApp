@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/providers.dart';
+import '../calendar/google_calendar_sync.dart';
 
 /// Runs once-a-day housekeeping on launch and whenever the app returns to the
 /// foreground (so leaving the app open past midnight still works):
@@ -38,6 +41,8 @@ class _DailyMaintenanceState extends ConsumerState<DailyMaintenance> with Widget
     try {
       await ref.read(taskRepositoryProvider).rollOverdue();
       await ref.read(financeRepositoryProvider).processDueRecurrings();
+      // Google Calendar (at most every 15 minutes, no prompts).
+      unawaited(ref.read(googleCalendarProvider.notifier).syncIfDue());
     } catch (e, st) {
       FlutterError.reportError(FlutterErrorDetails(exception: e, stack: st, library: 'daily maintenance'));
     }

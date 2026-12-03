@@ -3,7 +3,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/widgets/responsive.dart';
 import '../core/utils/dates.dart';
+import '../features/achievements/achievements_screen.dart';
 import '../features/calendar/calendar_screen.dart';
+import '../features/focus/focus_screen.dart';
+import '../features/modules/books_screen.dart';
+import '../features/modules/flashcards_screen.dart';
+import '../features/modules/gym_screen.dart';
+import '../features/modules/health_screen.dart';
+import '../features/modules/shopping_screen.dart';
+import '../features/modules/split_screen.dart';
+import '../features/modules/vehicle_screen.dart';
 import '../features/finance/accounts_screen.dart';
 import '../features/finance/categories_screen.dart';
 import '../features/finance/finance_screen.dart';
@@ -71,6 +80,19 @@ final appRouter = GoRouter(
     _page('/journal/:day', (s) => JournalEditScreen(day: DateTime.tryParse(s.pathParameters['day']!) ?? today())),
     _page('/review', (s) => ReviewScreen(kind: s.uri.queryParameters['kind'] == 'month' ? ReviewKind.month : ReviewKind.week)),
     _page('/insights', (_) => const InsightsScreen()),
+    // Phase 3
+    _page('/focus', (s) => FocusScreen(taskId: int.tryParse(s.uri.queryParameters['task'] ?? ''))),
+    _page('/achievements', (_) => const AchievementsScreen()),
+    _page('/m/health', (_) => const HealthScreen()),
+    _page('/m/gym', (_) => const GymScreen()),
+    _page('/m/flashcards', (_) => const FlashcardsScreen()),
+    _page('/m/flashcards/:id', (s) => DeckScreen(id: _id(s))),
+    _page('/m/flashcards/:id/review', (s) => ReviewCardsScreen(deckId: _id(s))),
+    _page('/m/books', (_) => const BooksScreen()),
+    _page('/m/shopping', (_) => const ShoppingScreen()),
+    _page('/m/vehicle', (_) => const VehicleScreen()),
+    _page('/m/split', (_) => const SplitScreen()),
+    _page('/m/split/:id', (s) => SplitGroupScreen(id: _id(s))),
     // Notes
     _page('/notes', (_) => const NotesScreen()),
     _page('/note/new', (_) => const NoteEditScreen()),

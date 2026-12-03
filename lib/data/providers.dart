@@ -6,10 +6,12 @@ import 'db/database.dart';
 import 'goals.dart';
 import 'insights.dart';
 import 'models.dart';
+import 'phase3.dart';
 import 'repositories/finance_repository.dart';
 import 'repositories/habit_repository.dart';
 import 'repositories/note_repository.dart';
 import 'repositories/phase2_repository.dart';
+import 'repositories/phase3_repository.dart';
 import 'repositories/task_repository.dart';
 import 'review.dart';
 
@@ -147,3 +149,25 @@ final summaryBetweenProvider = StreamProvider.family<MonthSummary, (DateTime, Da
 final categoryTotalsBetweenProvider = StreamProvider.family<List<CategoryTotal>, (DateTime, DateTime)>(
   (ref, r) => ref.watch(financeRepositoryProvider).watchCategoryTotalsBetween(r.$1, r.$2),
 );
+
+// ------------------------------------------------------------ phase 3
+
+final focusRepositoryProvider = Provider((ref) => FocusRepository(ref.watch(databaseProvider)));
+final healthRepositoryProvider = Provider((ref) => HealthRepository(ref.watch(databaseProvider)));
+final gymRepositoryProvider = Provider((ref) => GymRepository(ref.watch(databaseProvider)));
+final flashcardRepositoryProvider = Provider((ref) => FlashcardRepository(ref.watch(databaseProvider)));
+final bookRepositoryProvider = Provider((ref) => BookRepository(ref.watch(databaseProvider)));
+final shoppingRepositoryProvider = Provider((ref) => ShoppingRepository(ref.watch(databaseProvider)));
+final vehicleRepositoryProvider = Provider((ref) => VehicleRepository(ref.watch(databaseProvider)));
+final splitRepositoryProvider = Provider((ref) => SplitRepository(ref.watch(databaseProvider)));
+
+final focusSessionsProvider = StreamProvider<List<FocusSession>>((ref) => ref.watch(focusRepositoryProvider).watchAll());
+
+/// XP, level and badges from every module.
+final progressionProvider = Provider<Progression>((ref) => Progression.build(
+      tasks: ref.watch(tasksProvider).value ?? const [],
+      habits: ref.watch(habitsProvider).value ?? const [],
+      focus: ref.watch(focusSessionsProvider).value ?? const [],
+      logs: ref.watch(dailyLogsProvider).value ?? const [],
+      goalsDone: ref.watch(goalProgressProvider).where((g) => g.done).length,
+    ));

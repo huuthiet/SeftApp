@@ -6,11 +6,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/utils/format.dart';
 import '../../data/backup.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/settings.dart';
+import '../calendar/google_calendar_sync.dart';
 import '../lock/app_lock.dart';
+import '../more/more_screen.dart';
 import '../reminders/reminder_service.dart';
 
 final backupServiceProvider = Provider((ref) => BackupService(ref.watch(databaseProvider)));
@@ -63,6 +66,7 @@ class SettingsScreen extends ConsumerWidget {
               onChanged: ReminderService.supported ? (v) => _toggleNotifications(context, ref, v) : null,
             ),
             if (remindersOn) ...[
+              const _ExactAlarmTile(),
               const _Divider(),
               SwitchListTile(
                 title: const Text('Việc có giờ'),
@@ -126,6 +130,49 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ],
           ]),
+
+          // ---------------------------------------------------- Google Calendar
+          const _GroupTitle('Google Calendar'),
+          const _GoogleCalendarGroup(),
+
+          // ---------------------------------------------------- focus & extras
+          const _GroupTitle('Tập trung & thành tích'),
+          _Group(children: [
+            _ChoiceTile<int>(
+              title: 'Phiên tập trung',
+              value: s.focusMinutes,
+              options: const [(15, '15 phút'), (20, '20 phút'), (25, '25 phút'), (30, '30 phút'), (45, '45 phút'), (50, '50 phút')],
+              onChanged: (v) => notifier.update((x) => x.copyWith(focusMinutes: v)),
+            ),
+            _ChoiceTile<int>(
+              title: 'Nghỉ',
+              value: s.breakMinutes,
+              options: const [(3, '3 phút'), (5, '5 phút'), (10, '10 phút'), (15, '15 phút')],
+              onChanged: (v) => notifier.update((x) => x.copyWith(breakMinutes: v)),
+            ),
+            const _Divider(),
+            SwitchListTile(
+              title: const Text('Thành tích (XP, cấp, huy hiệu)'),
+              subtitle: const Text('Tắt nếu không muốn yếu tố trò chơi'),
+              value: s.gamification,
+              onChanged: (v) => notifier.update((x) => x.copyWith(gamification: v)),
+            ),
+          ]),
+
+          // ---------------------------------------------------- modules
+          const _GroupTitle('Module'),
+          _Group(children: [
+            for (final m in AppModule.values)
+              SwitchListTile(
+                secondary: Icon(moduleIcon(m), color: c.primary),
+                title: Text(m.label),
+                subtitle: Text(m.description),
+                value: s.hasModule(m.id),
+                onChanged: (v) => notifier.update((x) => x.copyWith(modules: v ? {...x.modules, m.id} : ({...x.modules}..remove(m.id)))),
+              ),
+          ]),
+          const SizedBox(height: 6),
+          Text('Module bật sẽ hiện trong "Tất cả". Tắt module không xoá dữ liệu.', style: AppText.caption.copyWith(color: c.textMuted)),
 
           // ---------------------------------------------------- security
           const _GroupTitle('Bảo mật'),
@@ -375,6 +422,153 @@ class _ChoiceTile<T> extends StatelessWidget {
         );
         if (picked != null) onChanged(picked);
       },
+    );
+  }
+}
+
+/// Connect / sync / disconnect Google Calendar.
+class _GoogleCalendarGroup extends ConsumerWidget {
+  const _GoogleCalendarGroup();
+
+  Future<void> _editClientId(BuildContext context, WidgetRef ref, String current) async {
+    final ctl = TextEditingController(text: current);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Web Client ID'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          TextField(controller: ctl, autofocus: true, decoration: const InputDecoration(hintText: '…apps.googleusercontent.com')),
+          const SizedBox(height: 8),
+          Text(
+            'Tạo trong Google Cloud Console → Credentials: một OAuth client loại "Web application" (dán vào đây) và một loại '
+            '"Android" với package com.seftapp.seft_app + SHA-1 của bản build. Bật Google Calendar API. Xem docs/google-calendar-setup.md.',
+            style: AppText.caption.copyWith(color: context.colors.textMuted),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Huỷ')),
+          FilledButton(onPressed: () => Navigator.pop(context, ctl.text), child: const Text('Lưu')),
+        ],
+      ),
+    );
+    if (v != null) await ref.read(googleCalendarProvider.notifier).setClientId(v);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.colors;
+    final g = ref.watch(googleCalendarProvider);
+    final ctl = ref.read(googleCalendarProvider.notifier);
+    if (!GoogleCalendarController.supported) {
+      return _Group(children: [
+        ListTile(
+          leading: Icon(Icons.sync_disabled_rounded, color: c.textMuted),
+          title: const Text('Chỉ có trên app Android / iOS'),
+        ),
+      ]);
+    }
+    return _Group(children: [
+      ListTile(
+        leading: Icon(g.connected ? Icons.cloud_done_outlined : Icons.cloud_off_outlined, color: g.connected ? c.success : c.textMuted),
+        title: Text(g.connected ? g.email! : 'Chưa kết nối'),
+        subtitle: Text(
+          g.syncing
+              ? 'Đang đồng bộ…'
+              : g.error ??
+                  (g.lastSync == null
+                      ? 'Đồng bộ 2 chiều với lịch chính (30 ngày trước → 6 tháng tới)'
+                      : 'Lần cuối ${formatDayInSentence(g.lastSync!)} ${formatTime(g.lastSync!)}${g.summary == null ? '' : ' · ${g.summary}'}'),
+          style: AppText.caption.copyWith(color: g.error != null ? c.warning : c.textMuted),
+        ),
+      ),
+      const _Divider(),
+      ListTile(
+        title: const Text('Web Client ID'),
+        subtitle: Text(
+          g.effectiveClientId.isEmpty ? 'Chưa đặt — cần để đăng nhập trên Android' : g.effectiveClientId,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppText.caption.copyWith(color: c.textMuted),
+        ),
+        trailing: Icon(Icons.edit_outlined, color: c.textMuted),
+        onTap: () => _editClientId(context, ref, g.clientId),
+      ),
+      const _Divider(),
+      if (!g.connected)
+        ListTile(
+          leading: Icon(Icons.login_rounded, color: c.primary),
+          title: const Text('Kết nối Google Calendar'),
+          enabled: !g.syncing,
+          onTap: ctl.connect,
+        )
+      else ...[
+        ListTile(
+          leading: Icon(Icons.sync_rounded, color: c.primary),
+          title: const Text('Đồng bộ ngay'),
+          enabled: !g.syncing,
+          onTap: () => ctl.sync(interactive: true),
+        ),
+        ListTile(
+          leading: Icon(Icons.link_off_rounded, color: c.danger),
+          title: const Text('Ngắt kết nối'),
+          subtitle: const Text('Sự kiện vẫn ở trên máy, chỉ thôi đồng bộ'),
+          onTap: ctl.disconnect,
+        ),
+      ],
+    ]);
+  }
+}
+
+/// Shown only when Android won't fire reminders at the exact minute.
+class _ExactAlarmTile extends ConsumerStatefulWidget {
+  const _ExactAlarmTile();
+
+  @override
+  ConsumerState<_ExactAlarmTile> createState() => _ExactAlarmTileState();
+}
+
+class _ExactAlarmTileState extends ConsumerState<_ExactAlarmTile> with WidgetsBindingObserver {
+  bool _exact = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Back from the system settings screen.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    try {
+      final v = await ref.read(reminderServiceProvider).canScheduleExact();
+      if (mounted && v != _exact) {
+        setState(() => _exact = v);
+        // Re-plan so existing reminders switch to exact timing.
+        if (v) await ref.read(settingsProvider.notifier).update((x) => x.copyWith());
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_exact) return const SizedBox.shrink();
+    final c = context.colors;
+    return ListTile(
+      leading: Icon(Icons.alarm_on_rounded, color: c.warning),
+      title: const Text('Cho phép báo đúng giờ'),
+      subtitle: const Text('Hiện Android có thể báo trễ tới 1 giờ. Bật "Báo thức và lời nhắc" cho SeftApp.'),
+      onTap: () => AppLock.runExternal(() => ref.read(reminderServiceProvider).requestExact()),
     );
   }
 }

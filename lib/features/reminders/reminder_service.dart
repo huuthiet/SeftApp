@@ -65,6 +65,24 @@ class ReminderService {
     return await ios?.requestPermissions(alert: true, badge: true, sound: true) ?? false;
   }
 
+  /// Android 12+: whether reminders can fire at the exact minute. Without
+  /// the "Alarms & reminders" permission Android may delay them up to ~1 h.
+  Future<bool> canScheduleExact() async {
+    if (!supported || defaultTargetPlatform != TargetPlatform.android) return true;
+    await _init();
+    final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    return await android?.canScheduleExactNotifications() ?? true;
+  }
+
+  /// Opens the system screen to allow exact alarms; forces a re-schedule.
+  Future<bool> requestExact() async {
+    await _init();
+    final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    final ok = await android?.requestExactAlarmsPermission() ?? true;
+    _lastSignature = '';
+    return ok;
+  }
+
   /// Replaces all pending notifications with [plan] (no-op when unchanged).
   Future<void> apply(List<PlannedReminder> plan) async {
     if (!supported) return;

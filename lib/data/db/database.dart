@@ -8,7 +8,24 @@ export 'tables.dart';
 
 part 'database.g.dart';
 
-@DriftDatabase(tables: [Tasks, Habits, HabitLogs, Accounts, Categories, Transactions, Recurrings, Notes, Goals, DailyLogs, Events, Reviews])
+@DriftDatabase(tables: [Tasks, Habits, HabitLogs, Accounts, Categories, Transactions, Recurrings, Notes,
+  Goals,
+  DailyLogs,
+  Events,
+  Reviews,
+  FocusSessions,
+  HealthEntries,
+  Workouts,
+  WorkoutSets,
+  Decks,
+  Flashcards,
+  Books,
+  ShoppingItems,
+  Vehicles,
+  VehicleLogs,
+  SplitGroups,
+  SplitExpenses,
+])
 class AppDatabase extends _$AppDatabase {
   /// [executor] lets tests pass an in-memory database.
   /// [seedDemoData] fills sample tasks/habits/transactions on first creation.
@@ -28,11 +45,13 @@ class AppDatabase extends _$AppDatabase {
   /// v3: `habits.paused_at` · v4: `categories.color_index`,
   /// `transactions.transfer_id` · v5: `notes` table (old "#ghi-chú" tasks
   /// are moved into it) · v6: `habits.reminder_minutes` · v7: goals,
-  /// daily_logs, events, reviews, `tasks.duration_minutes`.
+  /// daily_logs, events, reviews, `tasks.duration_minutes` · v8: focus
+  /// sessions + optional modules (health, gym, flashcards, books, shopping,
+  /// vehicles, bill splitting) · v9: Google Calendar sync columns on events.
   /// When bumping: dump the schema first (`dart run drift_dev schema dump
   /// lib/data/db/database.dart drift_schemas/`) and add a migration test.
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -72,6 +91,19 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(dailyLogs);
             await m.createTable(events);
             await m.createTable(reviews);
+          }
+          if (from < 8) {
+            for (final TableInfo t in [focusSessions, healthEntries, workouts, workoutSets, decks, flashcards, books, shoppingItems, vehicles, vehicleLogs, splitGroups, splitExpenses]) {
+              await m.createTable(t);
+            }
+          }
+          // Only when `events` already existed (from v7); a fresh createTable
+          // above already has these columns.
+          if (from >= 7 && from < 9) {
+            await m.addColumn(events, events.externalId);
+            await m.addColumn(events, events.updatedAt);
+            await m.addColumn(events, events.syncedAt);
+            await m.addColumn(events, events.deletedAt);
           }
         },
         beforeOpen: (details) async {

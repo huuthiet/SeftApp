@@ -240,6 +240,15 @@ class Events extends Table {
   DateTimeColumn get end => dateTime()();
   BoolColumn get allDay => boolean().withDefault(const Constant(false))();
   TextColumn get note => text().nullable()();
+
+  // Google Calendar sync (schema v9).
+  /// Google event id once synced.
+  TextColumn get externalId => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime().nullable()();
+  DateTimeColumn get syncedAt => dateTime().nullable()();
+
+  /// Deleted locally but not yet on Google (tombstone).
+  DateTimeColumn get deletedAt => dateTime().nullable()();
 }
 
 /// Weekly / monthly review answers (numbers are computed live).
@@ -259,4 +268,151 @@ class Reviews extends Table {
   List<Set<Column>> get uniqueKeys => [
         {kind, periodStart},
       ];
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3 (schema v8): focus sessions + optional modules
+// ---------------------------------------------------------------------------
+
+/// A Pomodoro / focus session, optionally for a task. Title and tags are
+/// copied so stats survive deleting the task.
+@DataClassName('FocusSessionRow')
+class FocusSessions extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get taskId => integer().nullable().references(Tasks, #id, onDelete: KeyAction.setNull)();
+  TextColumn get label => text().withDefault(const Constant(''))();
+  TextColumn get tags => text().withDefault(const Constant('[]')).map(const StringListConverter())();
+  DateTimeColumn get start => dateTime()();
+  IntColumn get minutes => integer()();
+  IntColumn get plannedMinutes => integer()();
+
+  /// Ran to the end (false = stopped early).
+  BoolColumn get completed => boolean().withDefault(const Constant(true))();
+}
+
+/// Health: weight (kg), sleep (hours)… one value per metric per entry.
+@DataClassName('HealthEntryRow')
+class HealthEntries extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  DateTimeColumn get day => dateTime()();
+
+  /// "weight" | "sleep".
+  TextColumn get metric => text()();
+  RealColumn get value => real()();
+  TextColumn get note => text().nullable()();
+}
+
+@DataClassName('WorkoutRow')
+class Workouts extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  DateTimeColumn get day => dateTime()();
+  TextColumn get note => text().nullable()();
+}
+
+@DataClassName('WorkoutSetRow')
+class WorkoutSets extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get workoutId => integer().references(Workouts, #id, onDelete: KeyAction.cascade)();
+  TextColumn get exercise => text()();
+  IntColumn get reps => integer()();
+  RealColumn get weight => real().withDefault(const Constant(0))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+}
+
+@DataClassName('DeckRow')
+class Decks extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+}
+
+/// Flashcard with SM-2 scheduling state.
+@DataClassName('CardRow')
+class Flashcards extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get deckId => integer().references(Decks, #id, onDelete: KeyAction.cascade)();
+  TextColumn get front => text()();
+  TextColumn get back => text()();
+  RealColumn get ease => real().withDefault(const Constant(2.5))();
+  IntColumn get intervalDays => integer().withDefault(const Constant(0))();
+  IntColumn get reps => integer().withDefault(const Constant(0))();
+  IntColumn get lapses => integer().withDefault(const Constant(0))();
+  DateTimeColumn get due => dateTime()();
+}
+
+@DataClassName('BookRow')
+class Books extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get title => text()();
+  TextColumn get author => text().withDefault(const Constant(''))();
+
+  /// "want" | "reading" | "done".
+  TextColumn get status => text().withDefault(const Constant('want'))();
+  IntColumn get pages => integer().nullable()();
+  IntColumn get currentPage => integer().withDefault(const Constant(0))();
+  DateTimeColumn get startedAt => dateTime().nullable()();
+  DateTimeColumn get finishedAt => dateTime().nullable()();
+
+  /// 1–5, null = not rated.
+  IntColumn get rating => integer().nullable()();
+  TextColumn get note => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+@DataClassName('ShoppingItemRow')
+class ShoppingItems extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get list => text().withDefault(const Constant('Đi chợ'))();
+  TextColumn get name => text()();
+  TextColumn get qty => text().withDefault(const Constant(''))();
+  BoolColumn get done => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+@DataClassName('VehicleRow')
+class Vehicles extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+  BoolColumn get archived => boolean().withDefault(const Constant(false))();
+}
+
+/// Fuel / service / other cost for a vehicle; linked to its transaction.
+@DataClassName('VehicleLogRow')
+class VehicleLogs extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get vehicleId => integer().references(Vehicles, #id, onDelete: KeyAction.cascade)();
+
+  /// "fuel" | "service" | "other".
+  TextColumn get kind => text()();
+  DateTimeColumn get day => dateTime()();
+  IntColumn get odometer => integer().nullable()();
+  RealColumn get liters => real().nullable()();
+  IntColumn get cost => integer()();
+  TextColumn get note => text().nullable()();
+  IntColumn get txnId => integer().nullable().references(Transactions, #id, onDelete: KeyAction.setNull)();
+}
+
+@DataClassName('SplitGroupRow')
+class SplitGroups extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+
+  /// Member names; "Tôi" is always the first.
+  TextColumn get members => text().map(const StringListConverter())();
+  BoolColumn get archived => boolean().withDefault(const Constant(false))();
+}
+
+@DataClassName('SplitExpenseRow')
+class SplitExpenses extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get groupId => integer().references(SplitGroups, #id, onDelete: KeyAction.cascade)();
+  TextColumn get title => text()();
+  IntColumn get amount => integer()();
+  TextColumn get payer => text()();
+
+  /// Members sharing equally.
+  TextColumn get participants => text().map(const StringListConverter())();
+  DateTimeColumn get day => dateTime()();
+
+  /// A settlement ("A trả B") rather than a shared expense.
+  BoolColumn get settlement => boolean().withDefault(const Constant(false))();
 }

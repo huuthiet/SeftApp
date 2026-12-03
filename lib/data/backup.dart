@@ -45,6 +45,18 @@ class BackupService {
     'daily_logs',
     'events',
     'reviews',
+    'focus_sessions',
+    'health_entries',
+    'workouts',
+    'workout_sets',
+    'decks',
+    'flashcards',
+    'books',
+    'shopping_items',
+    'vehicles',
+    'vehicle_logs',
+    'split_groups',
+    'split_expenses',
   ];
 
   Future<String> exportJson({DateTime? now}) async {

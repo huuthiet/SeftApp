@@ -25,6 +25,10 @@ class AppSettings {
     this.billDaysBefore = 1,
     this.billMinutes = 9 * 60,
     this.reviewReminder = true,
+    this.gamification = true,
+    this.modules = const {},
+    this.focusMinutes = 25,
+    this.breakMinutes = 5,
     this.pinHash,
     this.pinSalt,
     this.pinLength = 4,
@@ -53,6 +57,18 @@ class AppSettings {
 
   /// Sunday 20:00 (weekly) and last day of the month 20:00 (monthly).
   final bool reviewReminder;
+
+  /// XP, levels and badges (can be turned off).
+  final bool gamification;
+
+  /// Enabled optional modules, see `AppModule`.
+  final Set<String> modules;
+
+  /// Pomodoro lengths in minutes.
+  final int focusMinutes;
+  final int breakMinutes;
+
+  bool hasModule(String id) => modules.contains(id);
 
   // App lock. Locked when a PIN is set.
   final String? pinHash;
@@ -83,6 +99,10 @@ class AppSettings {
     int? billDaysBefore,
     int? billMinutes,
     bool? reviewReminder,
+    bool? gamification,
+    Set<String>? modules,
+    int? focusMinutes,
+    int? breakMinutes,
     bool? biometric,
     int? lockAfterSeconds,
   }) =>
@@ -98,6 +118,10 @@ class AppSettings {
         billDaysBefore: billDaysBefore ?? this.billDaysBefore,
         billMinutes: billMinutes ?? this.billMinutes,
         reviewReminder: reviewReminder ?? this.reviewReminder,
+        gamification: gamification ?? this.gamification,
+        modules: modules ?? this.modules,
+        focusMinutes: focusMinutes ?? this.focusMinutes,
+        breakMinutes: breakMinutes ?? this.breakMinutes,
         pinHash: pinHash,
         pinSalt: pinSalt,
         pinLength: pinLength,
@@ -119,6 +143,10 @@ class AppSettings {
       billDaysBefore: billDaysBefore,
       billMinutes: billMinutes,
       reviewReminder: reviewReminder,
+      gamification: gamification,
+      modules: modules,
+      focusMinutes: focusMinutes,
+      breakMinutes: breakMinutes,
       pinHash: pin == null ? null : hashPin(pin, salt!),
       pinSalt: salt,
       pinLength: pin?.length ?? 4,
@@ -144,6 +172,10 @@ class AppSettings {
         'billDaysBefore': billDaysBefore,
         'billMinutes': billMinutes,
         'reviewReminder': reviewReminder,
+        'gamification': gamification,
+        'modules': modules.toList()..sort(),
+        'focusMinutes': focusMinutes,
+        'breakMinutes': breakMinutes,
         'pinHash': pinHash,
         'pinSalt': pinSalt,
         'pinLength': pinLength,
@@ -166,6 +198,10 @@ class AppSettings {
       billDaysBefore: v('billDaysBefore', d.billDaysBefore),
       billMinutes: v('billMinutes', d.billMinutes),
       reviewReminder: v('reviewReminder', d.reviewReminder),
+      gamification: v('gamification', d.gamification),
+      modules: j['modules'] is List ? (j['modules'] as List).whereType<String>().toSet() : d.modules,
+      focusMinutes: v('focusMinutes', d.focusMinutes),
+      breakMinutes: v('breakMinutes', d.breakMinutes),
       pinHash: j['pinHash'] as String?,
       pinSalt: j['pinSalt'] as String?,
       pinLength: v('pinLength', d.pinLength),
@@ -201,3 +237,20 @@ final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(Setting
 
 /// "08:00" from minutes after midnight.
 String formatMinutes(int m) => '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+
+/// Optional modules (turned on in Settings, listed in "Tất cả").
+enum AppModule {
+  health('health', 'Sức khoẻ', 'Cân nặng, giấc ngủ', '/m/health'),
+  gym('gym', 'Gym', 'Set / rep / kg, kỷ lục, hẹn giờ nghỉ', '/m/gym'),
+  flashcards('flashcards', 'Flashcard', 'Ôn tập theo lịch lặp lại ngắt quãng', '/m/flashcards'),
+  books('books', 'Đọc sách', 'Muốn đọc, đang đọc, đã đọc', '/m/books'),
+  shopping('shopping', 'Mua sắm', 'Danh sách đi chợ, ghi chi tiêu khi xong', '/m/shopping'),
+  vehicle('vehicle', 'Xe', 'Xăng, bảo dưỡng → tự ghi chi tiêu', '/m/vehicle'),
+  split('split', 'Chia tiền', 'Chia hoá đơn nhóm, ai nợ ai', '/m/split');
+
+  const AppModule(this.id, this.label, this.description, this.route);
+  final String id;
+  final String label;
+  final String description;
+  final String route;
+}

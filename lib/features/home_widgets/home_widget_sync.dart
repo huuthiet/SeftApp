@@ -107,11 +107,15 @@ class _HomeWidgetSyncState extends ConsumerState<HomeWidgetSync> with WidgetsBin
       switch (target) {
         case 'quickadd':
           widget.openRoute('/today');
-          widget.openQuickAdd();
+          // After the route change settles, or the rebuild drops the sheet.
+          Future<void>.delayed(const Duration(milliseconds: 400), widget.openQuickAdd);
         case 'today' || 'tasks' || 'habits':
           widget.openRoute('/$target');
       }
     });
+    // Resuming onto the same screen draws no new frame by itself, so the
+    // callback above would never run (found on a device).
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   void _schedule() {

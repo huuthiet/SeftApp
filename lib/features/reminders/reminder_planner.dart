@@ -36,6 +36,8 @@ abstract final class ReminderPlanner {
     List<Habit> habits = const [],
     List<Recurring> recurrings = const [],
     int days = 7,
+    DateTime? focusEndsAt,
+    String focusTitle = 'Hết phiên tập trung',
   }) {
     if (!settings.notificationsEnabled) return const [];
     final t0 = dayOf(now);
@@ -118,6 +120,11 @@ abstract final class ReminderPlanner {
           route: '/finance/recurring',
         ));
       }
+    }
+
+    // A running Pomodoro.
+    if (focusEndsAt != null && focusEndsAt.isAfter(now)) {
+      out.add(PlannedReminder(at: focusEndsAt, channel: ReminderChannel.tasks, title: focusTitle, body: 'Nghỉ một chút nhé', route: '/focus'));
     }
 
     // Review: Sunday evening (week) and the month's last evening.

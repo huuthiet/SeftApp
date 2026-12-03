@@ -10,6 +10,7 @@ import '../../core/utils/dates.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/primitives.dart';
 import '../../data/models.dart';
+import '../../data/phase3.dart';
 import '../../data/providers.dart';
 import '../../data/recurrence.dart';
 import '../../data/repositories/task_repository.dart';
@@ -212,6 +213,15 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
               _PriorityRow(
                 value: task.priority,
                 onChanged: (p) => repo.setPriority(task.id, p),
+              ),
+              _SettingRow(
+                icon: Icons.timer_outlined,
+                label: 'Tập trung',
+                value: () {
+                  final m = FocusStats.minutesForTask(ref.watch(focusSessionsProvider).value ?? const [], task.id);
+                  return m == 0 ? 'Bắt đầu' : 'Đã làm $m phút';
+                }(),
+                onTap: () => context.push('/focus?task=${task.id}'),
               ),
             ]),
           ),

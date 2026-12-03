@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/providers.dart';
 import '../../data/settings.dart';
+import '../focus/focus_controller.dart';
 import 'reminder_planner.dart';
 import 'reminder_service.dart';
 
@@ -61,6 +62,8 @@ class _ReminderSyncState extends ConsumerState<ReminderSync> with WidgetsBinding
       tasks: ref.read(tasksProvider).value ?? const [],
       habits: ref.read(habitsProvider).value ?? const [],
       recurrings: ref.read(recurringsProvider).value ?? const [],
+      focusEndsAt: ref.read(focusControllerProvider).endsAt,
+      focusTitle: ref.read(focusControllerProvider).phase == FocusPhase.rest ? 'Hết giờ nghỉ' : 'Hết phiên tập trung',
     );
     try {
       await ref.read(reminderServiceProvider).apply(plan);
@@ -74,6 +77,7 @@ class _ReminderSyncState extends ConsumerState<ReminderSync> with WidgetsBinding
     // Any change re-plans (debounced). Nothing is scheduled while the master
     // switch is off, but turning it off still clears pending notifications.
     ref.listen(settingsProvider, (_, _) => _schedule());
+    ref.listen(focusControllerProvider, (_, _) => _schedule());
     if (ref.watch(settingsProvider).notificationsEnabled) {
       ref.listen(tasksProvider, (_, _) => _schedule());
       ref.listen(habitsProvider, (_, _) => _schedule());
