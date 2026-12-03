@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/widgets/responsive.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/format.dart';
@@ -42,10 +43,10 @@ class AccountsScreen extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
         children: [
           AppCard(
-            child: Row(children: [
-              Expanded(child: Text('Tổng số dư', style: AppText.body.copyWith(color: c.textMuted))),
-              Text(formatVnd(total), style: AppText.title.copyWith(color: total < 0 ? c.danger : c.text)),
-            ]),
+            child: LabelValue(
+              label: Text('Tổng số dư', style: AppText.body.copyWith(color: c.textMuted)),
+              value: Text(formatVnd(total), style: AppText.title.copyWith(color: total < 0 ? c.danger : c.text)),
+            ),
           ),
           const SizedBox(height: 16),
           for (final a in active) ...[_AccountRow(account: a, onTap: () => _edit(context, ref, a)), const SizedBox(height: 8)],
@@ -93,9 +94,11 @@ class _AccountRow extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: Text(account.name, style: AppText.bodyMedium.copyWith(color: account.archived ? c.textMuted : c.text)),
+          child: LabelValue(
+            label: Text(account.name, style: AppText.bodyMedium.copyWith(color: account.archived ? c.textMuted : c.text)),
+            value: Text(formatVnd(account.balance), style: AppText.bodyMedium.copyWith(color: account.balance < 0 ? c.danger : c.text)),
+          ),
         ),
-        Text(formatVnd(account.balance), style: AppText.bodyMedium.copyWith(color: account.balance < 0 ? c.danger : c.text)),
       ]),
     );
   }

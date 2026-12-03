@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/widgets/responsive.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
@@ -35,17 +36,17 @@ class RecurringScreen extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
         children: [
           AppCard(
-            child: Row(children: [
-              Expanded(child: Text('Chi cố định ~ mỗi tháng', style: AppText.body.copyWith(color: c.textMuted))),
-              Text(formatVnd(monthlyOut), style: AppText.title.copyWith(color: c.text)),
-            ]),
+            child: LabelValue(
+              label: Text('Chi cố định ~ mỗi tháng', style: AppText.body.copyWith(color: c.textMuted)),
+              value: Text(formatVnd(monthlyOut), style: AppText.title.copyWith(color: c.text)),
+            ),
           ),
           const SizedBox(height: 16),
           if (items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 32),
-              child: Text('Chưa có khoản nào. Thêm tiền nhà, điện, Netflix, lương…',
-                  textAlign: TextAlign.center, style: AppText.body.copyWith(color: c.textMuted)),
+            const EmptyState(
+              icon: Icons.event_repeat_rounded,
+              title: 'Chưa có khoản định kỳ',
+              message: 'Tiền nhà, điện, Netflix, lương… — app nhắc trước ngày đến hạn và có thể tự ghi.',
             ),
           for (final r in active) ...[_RecurringRow(item: r, onTap: () => _edit(context, r)), const SizedBox(height: 8)],
           if (inactive.isNotEmpty) ...[
@@ -86,6 +87,8 @@ class _RecurringRow extends ConsumerWidget {
     final c = context.colors;
     final days = dayOf(item.nextDue).difference(today()).inDays;
     final soon = item.active && days <= 1;
+    final amount =
+        Text(formatVnd(item.amount, signed: true), style: AppText.bodyMedium.copyWith(color: item.isIncome ? c.success : c.text));
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
@@ -105,9 +108,10 @@ class _RecurringRow extends ConsumerWidget {
               '${item.autoRenew ? ' · tự động' : ''}',
               style: AppText.caption.copyWith(color: soon || days < 0 ? c.warning : c.textMuted),
             ),
+            if (isLargeText(context)) amount,
           ]),
         ),
-        Text(formatVnd(item.amount, signed: true), style: AppText.bodyMedium.copyWith(color: item.isIncome ? c.success : c.text)),
+        if (!isLargeText(context)) amount,
         if (item.active && !item.autoRenew)
           PopupMenuButton<String>(
             icon: Icon(Icons.more_vert_rounded, color: c.textMuted),

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/widgets/responsive.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/format.dart';
@@ -41,10 +42,10 @@ class ReportScreen extends ConsumerWidget {
           ]),
           const SizedBox(height: 10),
           AppCard(
-            child: Row(children: [
-              Expanded(child: Text('Còn lại (thu − chi)', style: AppText.body.copyWith(color: c.textMuted))),
-              Text(formatVnd(s.net, signed: true), style: AppText.title.copyWith(color: s.net < 0 ? c.danger : c.success)),
-            ]),
+            child: LabelValue(
+              label: Text('Còn lại (thu − chi)', style: AppText.body.copyWith(color: c.textMuted)),
+              value: Text(formatVnd(s.net, signed: true), style: AppText.title.copyWith(color: s.net < 0 ? c.danger : c.success)),
+            ),
           ),
           const SizedBox(height: 20),
           SectionHeader(title: 'Chi theo danh mục', count: spend.isEmpty ? null : '${spend.length}'),
@@ -153,9 +154,12 @@ class TransactionsScreen extends ConsumerWidget {
           Center(child: MonthSwitcher(month: month, onPrevious: notifier.previous, onNext: notifier.next)),
           const SizedBox(height: 12),
           if (txns.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 40),
-              child: Text('Không có giao dịch nào', textAlign: TextAlign.center, style: AppText.body.copyWith(color: c.textMuted)),
+            EmptyState(
+              icon: Icons.receipt_long_outlined,
+              title: catName == null ? 'Tháng này chưa có giao dịch' : 'Không có giao dịch "$catName" trong tháng',
+              message: 'Ghi nhanh bằng nút + (vd: "-45k ăn trưa") hoặc thêm chi tiết ở đây.',
+              actionLabel: 'Thêm giao dịch',
+              onAction: () => context.push('/txn/new'),
             ),
           for (final e in byDay.entries) ...[
             const SizedBox(height: 8),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/responsive.dart';
 import '../quick_add/quick_add_sheet.dart';
 
 /// Bottom tab bar with 4 tabs + center FAB (Figma component "TabBar").
@@ -25,40 +26,58 @@ class AppShell extends StatelessWidget {
       final active = shell.currentIndex == i;
       final color = active ? c.primary : c.textMuted;
       return Expanded(
-        child: InkWell(
-          onTap: () => shell.goBranch(i, initialLocation: i == shell.currentIndex),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(active ? activeIcon : icon, color: color, size: 24),
-              const SizedBox(height: 4),
-              Text(label, style: AppText.caption.copyWith(color: color, fontWeight: active ? FontWeight.w600 : FontWeight.w400)),
-            ],
+        child: Semantics(
+          selected: active,
+          button: true,
+          child: InkWell(
+            onTap: () => shell.goBranch(i, initialLocation: i == shell.currentIndex),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(active ? activeIcon : icon, color: color, size: 24),
+                  const SizedBox(height: 4),
+                  // Shrinks rather than truncating when the text is very large.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: AppText.caption.copyWith(color: color, fontWeight: active ? FontWeight.w600 : FontWeight.w400),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       );
     }
 
     return Scaffold(
-      body: shell,
+      body: MaxWidth(child: shell),
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.border))),
         child: SafeArea(
           top: false,
-          child: SizedBox(
-            height: 64,
-            child: Row(
-              children: [
-                tab(0),
-                tab(1),
-                Expanded(
-                  child: Center(
-                    child: _Fab(onTap: () => showQuickAddSheet(context)),
-                  ),
+          // Grows with the text size; labels capped at 130% so 4 tabs + FAB fit.
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.3,
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 64, maxWidth: kMaxContentWidth),
+                child: Row(
+                  children: [
+                    tab(0),
+                    tab(1),
+                    Expanded(child: Center(heightFactor: 1, child: _Fab(onTap: () => showQuickAddSheet(context)))),
+                    tab(2),
+                    tab(3),
+                  ],
                 ),
-                tab(2),
-                tab(3),
-              ],
+              ),
             ),
           ),
         ),

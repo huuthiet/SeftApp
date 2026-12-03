@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/widgets/responsive.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/format.dart';
@@ -10,6 +11,7 @@ import '../../core/widgets/rows.dart';
 import '../../data/providers.dart';
 import '../../data/models.dart';
 import '../habits/habit_log_sheet.dart';
+import '../quick_add/quick_add_sheet.dart';
 import '../tasks/task_actions.dart';
 
 /// Figma screen "01 · Hôm nay".
@@ -22,9 +24,8 @@ class TodayScreen extends ConsumerWidget {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final tasks = ref.watch(tasksProvider).value ?? const [];
-    final habits = (ref.watch(habitsProvider).value ?? const <Habit>[])
-        .where((h) => h.active && h.schedule.showOn(now))
-        .toList();
+    final allHabits = ref.watch(habitsProvider).value ?? const <Habit>[];
+    final habits = allHabits.where((h) => h.active && h.schedule.showOn(now)).toList();
     final spentToday = ref.watch(spentTodayProvider).value ?? 0;
     final budgets = ref.watch(budgetsProvider(DateTime(now.year, now.month))).value ?? const <Budget>[];
     final bills = ref.watch(billsProvider).value ?? const [];
@@ -69,6 +70,17 @@ class TodayScreen extends ConsumerWidget {
             action: 'Xem tất cả',
             onAction: () => context.go('/tasks'),
           ),
+          if (todayTasks.isEmpty)
+            AppCard(
+              child: EmptyState(
+                compact: true,
+                icon: Icons.wb_sunny_outlined,
+                title: 'Hôm nay chưa có việc nào',
+                message: 'Thêm nhanh: "gọi mẹ 17h", "nộp báo cáo mai 9h"',
+                actionLabel: 'Thêm việc',
+                onAction: () => showQuickAddSheet(context),
+              ),
+            ),
           for (final t in todayTasks) ...[
             TaskTile(
               task: t,
@@ -85,6 +97,24 @@ class TodayScreen extends ConsumerWidget {
             action: 'Xem tất cả',
             onAction: () => context.go('/habits'),
           ),
+          if (habits.isEmpty)
+            AppCard(
+              child: allHabits.any((h) => h.active)
+                  ? const EmptyState(
+                      compact: true,
+                      icon: Icons.self_improvement_rounded,
+                      title: 'Hôm nay không có thói quen theo lịch',
+                    )
+                  : EmptyState(
+                      compact: true,
+                      icon: Icons.local_fire_department_outlined,
+                      color: c.warning,
+                      title: 'Chưa có thói quen nào',
+                      message: 'Bắt đầu nhỏ: uống nước, đọc 10 trang…',
+                      actionLabel: 'Tạo thói quen',
+                      onAction: () => context.push('/habit/new'),
+                    ),
+            ),
           for (final h in habits) ...[
             HabitTile(
               habit: h,
@@ -101,11 +131,16 @@ class TodayScreen extends ConsumerWidget {
               Row(children: [
                 Expanded(child: _Stat(label: 'Đã chi hôm nay', value: formatVnd(spentToday), color: c.text)),
                 Expanded(
-                  child: _Stat(
-                    label: 'Ngân sách còn lại',
-                    value: formatVnd(budgetLeft),
-                    color: budgetLeft < 0 ? c.danger : c.success,
-                  ),
+                  child: budgets.isEmpty
+                      ? InkWell(
+                          onTap: () => context.push('/finance/categories'),
+                          child: _Stat(label: 'Ngân sách còn lại', value: 'Chưa đặt', color: c.textMuted),
+                        )
+                      : _Stat(
+                          label: 'Ngân sách còn lại',
+                          value: formatVnd(budgetLeft),
+                          color: budgetLeft < 0 ? c.danger : c.success,
+                        ),
                 ),
               ]),
               if (bill != null) ...[

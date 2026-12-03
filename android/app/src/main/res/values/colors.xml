@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#4F46E5</color>
+    <!-- Home-screen widgets (light); dark values in values-night. -->
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_text">#1C1B19</color>
+    <color name="widget_muted">#77736B</color>
+    <color name="widget_primary">#4F46E5</color>
+    <color name="widget_primary_soft">#E9E7FD</color>
+    <color name="widget_on_primary">#FFFFFF</color>
+</resources>

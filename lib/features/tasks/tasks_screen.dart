@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/widgets/responsive.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
@@ -9,6 +10,7 @@ import '../../core/utils/format.dart';
 import '../../core/widgets/rows.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../quick_add/quick_add_sheet.dart';
 import 'task_actions.dart';
 
 enum _Filter { today, upcoming, inbox, done }
@@ -68,10 +70,21 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     };
     const labels = {_Filter.today: 'Hôm nay', _Filter.upcoming: 'Sắp tới', _Filter.inbox: 'Inbox', _Filter.done: 'Đã xong'};
     const emptyText = {
-      _Filter.today: 'Hôm nay không còn việc nào 🎉',
+      _Filter.today: 'Hôm nay không còn việc nào',
       _Filter.upcoming: 'Chưa có việc nào sắp tới',
-      _Filter.inbox: 'Inbox trống — việc chưa có hạn sẽ nằm ở đây',
+      _Filter.inbox: 'Inbox trống',
       _Filter.done: 'Chưa hoàn thành việc nào',
+    };
+    const emptyIcon = {
+      _Filter.today: Icons.task_alt_rounded,
+      _Filter.upcoming: Icons.event_available_outlined,
+      _Filter.inbox: Icons.inbox_outlined,
+      _Filter.done: Icons.check_circle_outline_rounded,
+    };
+    const emptyHint = {
+      _Filter.today: 'Thêm nhanh: "gọi mẹ 17h", "họp T6 9h #work"',
+      _Filter.upcoming: 'Việc có hạn từ ngày mai sẽ nằm ở đây.',
+      _Filter.inbox: 'Việc chưa có hạn nằm ở đây, chờ bạn lên lịch.',
     };
 
     return SafeArea(
@@ -111,9 +124,13 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
             Text(title, style: AppText.label.copyWith(color: color)),
             const SizedBox(height: 8),
             if (list.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: Text(emptyText[_filter]!, style: AppText.body.copyWith(color: c.textMuted))),
+              EmptyState(
+                icon: emptyIcon[_filter]!,
+                title: emptyText[_filter]!,
+                message: emptyHint[_filter],
+                color: _filter == _Filter.today && tasks.isNotEmpty ? c.success : null,
+                actionLabel: _filter == _Filter.done ? null : 'Thêm việc',
+                onAction: () => showQuickAddSheet(context),
               ),
             for (final t in list) ...[
               _SwipeActions(

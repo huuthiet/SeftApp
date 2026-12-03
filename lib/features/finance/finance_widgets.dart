@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/widgets/responsive.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/format.dart';
@@ -98,14 +99,25 @@ class CategoryBarRow extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.bodyMedium.copyWith(color: c.text))),
-                if (share != null) ...[
-                  Text('${(share! * 100).round()}%', style: AppText.caption.copyWith(color: c.textMuted)),
-                  const SizedBox(width: 8),
-                ],
-                Text(formatVnd(amount), style: AppText.label.copyWith(color: c.text)),
-              ]),
+              // Amount moves under the name when both don't fit (large text).
+              isLargeText(context)
+                  ? LabelValue(
+                      label: Text(name, style: AppText.bodyMedium.copyWith(color: c.text)),
+                      value: Text(
+                        '${share != null ? '${(share! * 100).round()}%  ' : ''}${formatVnd(amount)}',
+                        style: AppText.label.copyWith(color: c.text),
+                      ),
+                    )
+                  : Row(children: [
+                      Expanded(
+                        child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.bodyMedium.copyWith(color: c.text)),
+                      ),
+                      if (share != null) ...[
+                        Text('${(share! * 100).round()}%', style: AppText.caption.copyWith(color: c.textMuted)),
+                        const SizedBox(width: 8),
+                      ],
+                      Text(formatVnd(amount), style: AppText.label.copyWith(color: c.text)),
+                    ]),
               const SizedBox(height: 6),
               // Data-end rounded bar on a recessive track.
               LayoutBuilder(builder: (context, box) {

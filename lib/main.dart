@@ -5,7 +5,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app/router.dart';
 import 'core/theme/app_theme.dart';
 import 'data/settings.dart';
+import 'features/home_widgets/home_widget_sync.dart';
 import 'features/lock/app_lock.dart';
+import 'features/quick_add/quick_add_sheet.dart';
 import 'features/reminders/reminder_sync.dart';
 
 Future<void> main() async {
@@ -36,7 +38,14 @@ class SeftApp extends ConsumerWidget {
       // Above the navigator: the lock covers every page and dialog.
       builder: (context, child) => ReminderSync(
         openRoute: (route) => appRouter.push(route),
-        child: AppLockGate(child: child!),
+        child: HomeWidgetSync(
+          openRoute: appRouter.go,
+          openQuickAdd: () {
+            final navigator = appRouter.routerDelegate.navigatorKey.currentContext;
+            if (navigator != null) showQuickAddSheet(navigator);
+          },
+          child: AppLockGate(child: child!),
+        ),
       ),
     );
   }

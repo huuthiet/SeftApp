@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../data/recurrence.dart';
+import 'responsive.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../utils/format.dart';
@@ -260,6 +261,11 @@ class TxTile extends StatelessWidget {
       if (!txn.isTransfer && txn.note.isNotEmpty && txn.categoryName != null) txn.categoryName!,
       formatTime(txn.at),
     ].join(' · ');
+    final amount = Text(
+      // Transfers are neither income nor expense: no sign.
+      txn.isTransfer ? formatVnd(txn.amount.abs()) : formatVnd(txn.amount, signed: true),
+      style: AppText.bodyMedium.copyWith(color: txn.isTransfer ? c.textMuted : (income ? c.success : c.text)),
+    );
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -274,15 +280,11 @@ class TxTile extends StatelessWidget {
                 children: [
                   Text(txn.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.bodyMedium.copyWith(color: c.text)),
                   Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption.copyWith(color: c.textMuted)),
+                  if (isLargeText(context)) amount,
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            Text(
-              // Transfers are neither income nor expense: no sign.
-              txn.isTransfer ? formatVnd(txn.amount.abs()) : formatVnd(txn.amount, signed: true),
-              style: AppText.bodyMedium.copyWith(color: txn.isTransfer ? c.textMuted : (income ? c.success : c.text)),
-            ),
+            if (!isLargeText(context)) ...[const SizedBox(width: 8), amount],
           ],
         ),
       ),

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_today_label">Hôm nay</string>
+    <string name="widget_today_description">Tiến độ và việc cần làm hôm nay</string>
+    <string name="widget_habits_label">Thói quen</string>
+    <string name="widget_habits_description">Thói quen hôm nay, đã xong và chưa xong</string>
+    <string name="widget_quick_add_label">Thêm nhanh</string>
+    <string name="widget_quick_add_description">Mở ô Thêm nhanh: việc, chi tiêu, ghi chú</string>
+    <string name="widget_stale">Mở SeftApp để cập nhật hôm nay</string>
+    <string name="widget_empty">Mở SeftApp để bắt đầu</string>
+</resources>

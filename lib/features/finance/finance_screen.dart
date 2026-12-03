@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/widgets/responsive.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
@@ -88,11 +89,12 @@ class FinanceScreen extends ConsumerWidget {
                     ),
                   ]),
                   const SizedBox(height: 16),
-                  Row(children: [
-                    for (final (i, a) in accounts.take(4).indexed) ...[
-                      if (i > 0) const SizedBox(width: 6),
-                      Expanded(
-                        child: Container(
+                  AdaptiveGrid(
+                    spacing: 6,
+                    minTileWidth: 76,
+                    children: [
+                    for (final a in accounts.take(4))
+                        Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                           decoration: BoxDecoration(
                             border: Border.all(color: white.withValues(alpha: 0.2)),
@@ -103,9 +105,8 @@ class FinanceScreen extends ConsumerWidget {
                             Text(compactVnd(a.balance), style: AppText.label.copyWith(color: white)),
                           ]),
                         ),
-                      ),
                     ],
-                  ]),
+                  ),
                 ]),
               ),
             ),
@@ -113,20 +114,15 @@ class FinanceScreen extends ConsumerWidget {
           const SizedBox(height: 12),
 
           // Shortcuts
-          Row(children: [
-            Expanded(child: _Shortcut(icon: Icons.add_rounded, label: 'Giao dịch', onTap: () => context.push('/txn/new'))),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _Shortcut(
-                icon: Icons.swap_horiz_rounded,
-                label: 'Chuyển',
-                onTap: accounts.length < 2 ? null : () => context.push('/txn/new?type=transfer'),
-              ),
+          AdaptiveGrid(minTileWidth: 76, children: [
+            _Shortcut(icon: Icons.add_rounded, label: 'Giao dịch', onTap: () => context.push('/txn/new')),
+            _Shortcut(
+              icon: Icons.swap_horiz_rounded,
+              label: 'Chuyển',
+              onTap: accounts.length < 2 ? null : () => context.push('/txn/new?type=transfer'),
             ),
-            const SizedBox(width: 8),
-            Expanded(child: _Shortcut(icon: Icons.category_outlined, label: 'Danh mục', onTap: () => context.push('/finance/categories'))),
-            const SizedBox(width: 8),
-            Expanded(child: _Shortcut(icon: Icons.autorenew_rounded, label: 'Định kỳ', onTap: () => context.push('/finance/recurring'))),
+            _Shortcut(icon: Icons.category_outlined, label: 'Danh mục', onTap: () => context.push('/finance/categories')),
+            _Shortcut(icon: Icons.autorenew_rounded, label: 'Định kỳ', onTap: () => context.push('/finance/recurring')),
           ]),
           const SizedBox(height: 20),
 
@@ -206,9 +202,12 @@ class FinanceScreen extends ConsumerWidget {
           AppCard(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: txns.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 20),
-                    child: Center(child: Text('Chưa có giao dịch nào', style: AppText.body.copyWith(color: c.textMuted))),
+                ? EmptyState(
+                    compact: true,
+                    icon: Icons.receipt_long_outlined,
+                    title: 'Chưa có giao dịch nào',
+                    actionLabel: 'Thêm giao dịch',
+                    onAction: () => context.push('/txn/new'),
                   )
                 : Column(children: [for (final t in txns.take(8)) TxTile(txn: t, onTap: () => context.push('/txn/${t.id}'))]),
           ),
@@ -245,7 +244,7 @@ class _Shortcut extends StatelessWidget {
       child: Column(children: [
         Icon(icon, color: color, size: 22),
         const SizedBox(height: 4),
-        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption.copyWith(color: onTap == null ? c.textMuted : c.text)),
+        Text(label, maxLines: 2, textAlign: TextAlign.center, style: AppText.caption.copyWith(color: onTap == null ? c.textMuted : c.text)),
       ]),
     );
   }
@@ -316,9 +315,10 @@ class _BillRow extends StatelessWidget {
             '${b.due.day}/${b.due.month}${b.autoRenew ? ' · tự động' : ''}',
             style: AppText.caption.copyWith(color: soon ? c.warning : c.textMuted),
           ),
+          if (isLargeText(context)) Text(formatVnd(b.amount), style: AppText.bodyMedium.copyWith(color: c.text)),
         ]),
       ),
-      Text(formatVnd(b.amount), style: AppText.bodyMedium.copyWith(color: c.text)),
+      if (!isLargeText(context)) Text(formatVnd(b.amount), style: AppText.bodyMedium.copyWith(color: c.text)),
       if (!b.autoRenew) ...[
         const SizedBox(width: 8),
         OutlinedButton(

@@ -370,9 +370,9 @@ class _SettingRow extends StatelessWidget {
         child: Row(children: [
           Icon(icon, size: 20, color: c.textMuted),
           const SizedBox(width: 12),
-          Text(label, style: AppText.body.copyWith(color: c.text)),
-          const Spacer(),
-          Text(value, style: AppText.bodyMedium.copyWith(color: valueColor ?? c.primary)),
+          Expanded(child: Text(label, style: AppText.body.copyWith(color: c.text))),
+          const SizedBox(width: 8),
+          Flexible(child: Text(value, textAlign: TextAlign.end, style: AppText.bodyMedium.copyWith(color: valueColor ?? c.primary))),
           ?trailing,
         ]),
       ),

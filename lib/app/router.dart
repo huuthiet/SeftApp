@@ -1,5 +1,7 @@
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../core/widgets/responsive.dart';
 import '../features/finance/accounts_screen.dart';
 import '../features/finance/categories_screen.dart';
 import '../features/finance/finance_screen.dart';
@@ -17,9 +19,17 @@ import '../features/tasks/task_detail_screen.dart';
 import '../features/tasks/tasks_screen.dart';
 import '../features/today/today_screen.dart';
 
+/// A full-screen page above the tab bar, kept to a readable width on
+/// tablets / web.
+GoRoute _page(String path, Widget Function(GoRouterState state) build, {List<RouteBase> routes = const []}) =>
+    GoRoute(path: path, builder: (_, state) => MaxWidth(child: build(state)), routes: routes);
+
+int _id(GoRouterState s) => int.parse(s.pathParameters['id']!);
+
 final appRouter = GoRouter(
   initialLocation: '/today',
   routes: [
+    // The shell limits the tab content width itself.
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => DailyMaintenance(child: AppShell(shell: shell)),
       branches: [
@@ -29,42 +39,32 @@ final appRouter = GoRouter(
         StatefulShellBranch(routes: [GoRoute(path: '/finance', builder: (_, _) => const FinanceScreen())]),
       ],
     ),
-    // Full-screen pages above the tab bar.
-    GoRoute(
-      path: '/task/:id',
-      builder: (_, state) => TaskDetailScreen(id: int.parse(state.pathParameters['id']!)),
-    ),
-    GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
+    _page('/task/:id', (s) => TaskDetailScreen(id: _id(s))),
+    _page('/settings', (_) => const SettingsScreen()),
     // Notes
-    GoRoute(path: '/notes', builder: (_, _) => const NotesScreen()),
-    GoRoute(path: '/note/new', builder: (_, _) => const NoteEditScreen()),
-    GoRoute(path: '/note/:id', builder: (_, state) => NoteEditScreen(id: int.parse(state.pathParameters['id']!))),
-    GoRoute(path: '/habit/new', builder: (_, _) => const HabitEditScreen()),
+    _page('/notes', (_) => const NotesScreen()),
+    _page('/note/new', (_) => const NoteEditScreen()),
+    _page('/note/:id', (s) => NoteEditScreen(id: _id(s))),
+    // Habits
+    _page('/habit/new', (_) => const HabitEditScreen()),
+    _page('/habit/:id', (s) => HabitDetailScreen(id: _id(s)), routes: [
+      _page('edit', (s) => HabitEditScreen(id: _id(s))),
+    ]),
     // Finance
-    GoRoute(
-      path: '/txn/new',
-      builder: (_, state) => TxnEditScreen(
-        initialType: TxnType.values.where((t) => t.name == state.uri.queryParameters['type']).firstOrNull ?? TxnType.expense,
+    _page(
+      '/txn/new',
+      (s) => TxnEditScreen(
+        initialType: TxnType.values.where((t) => t.name == s.uri.queryParameters['type']).firstOrNull ?? TxnType.expense,
       ),
     ),
-    GoRoute(path: '/txn/:id', builder: (_, state) => TxnEditScreen(id: int.parse(state.pathParameters['id']!))),
-    GoRoute(path: '/finance/accounts', builder: (_, _) => const AccountsScreen()),
-    GoRoute(path: '/finance/categories', builder: (_, _) => const CategoriesScreen()),
-    GoRoute(path: '/finance/recurring', builder: (_, _) => const RecurringScreen()),
-    GoRoute(path: '/finance/report', builder: (_, _) => const ReportScreen()),
-    GoRoute(
-      path: '/finance/transactions',
-      builder: (_, state) => TransactionsScreen(categoryId: int.tryParse(state.uri.queryParameters['category'] ?? '')),
-    ),
-    GoRoute(
-      path: '/habit/:id',
-      builder: (_, state) => HabitDetailScreen(id: int.parse(state.pathParameters['id']!)),
-      routes: [
-        GoRoute(
-          path: 'edit',
-          builder: (_, state) => HabitEditScreen(id: int.parse(state.pathParameters['id']!)),
-        ),
-      ],
+    _page('/txn/:id', (s) => TxnEditScreen(id: _id(s))),
+    _page('/finance/accounts', (_) => const AccountsScreen()),
+    _page('/finance/categories', (_) => const CategoriesScreen()),
+    _page('/finance/recurring', (_) => const RecurringScreen()),
+    _page('/finance/report', (_) => const ReportScreen()),
+    _page(
+      '/finance/transactions',
+      (s) => TransactionsScreen(categoryId: int.tryParse(s.uri.queryParameters['category'] ?? '')),
     ),
   ],
 );

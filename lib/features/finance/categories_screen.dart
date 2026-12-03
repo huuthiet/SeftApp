@@ -41,8 +41,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
         children: [
-          Row(children: [
-            for (final (v, label) in const [(false, 'Chi tiêu'), (true, 'Thu nhập')]) ...[
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (v, label) in const [(false, 'Chi tiêu'), (true, 'Thu nhập')])
               ChoiceChip(
                 label: Text(label),
                 selected: _income == v,
@@ -53,8 +53,6 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                 side: BorderSide.none,
                 onSelected: (_) => setState(() => _income = v),
               ),
-              const SizedBox(width: 8),
-            ],
           ]),
           if (!_income) ...[
             const SizedBox(height: 12),

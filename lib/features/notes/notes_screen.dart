@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/widgets/responsive.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/format.dart';
@@ -57,25 +58,13 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
             const SizedBox(height: 12),
           ],
           if (notes.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 48),
-              child: Column(children: [
-                Icon(Icons.menu_book_outlined, size: 40, color: c.textMuted),
-                const SizedBox(height: 12),
-                Text(
-                  all.isEmpty ? 'Chưa có ghi chú nào' : 'Không có ghi chú khớp "$_query"',
-                  style: AppText.bodyMedium.copyWith(color: c.text),
-                ),
-                if (all.isEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    'Gõ "note: …" trong Thêm nhanh, hoặc bấm "Ghi chú mới"',
-                    textAlign: TextAlign.center,
-                    style: AppText.caption.copyWith(color: c.textMuted),
-                  ),
-                ],
-              ]),
-            ),
+            all.isEmpty
+                ? const EmptyState(
+                    icon: Icons.menu_book_outlined,
+                    title: 'Chưa có ghi chú nào',
+                    message: 'Gõ "note: …" trong Thêm nhanh, hoặc bấm "Ghi chú mới".',
+                  )
+                : EmptyState(icon: Icons.search_off_rounded, title: 'Không có ghi chú khớp "$_query"', compact: true),
           for (final n in notes) ...[
             Dismissible(
               key: ValueKey('note-${n.id}'),
