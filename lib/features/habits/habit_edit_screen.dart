@@ -29,6 +29,7 @@ class _HabitEditScreenState extends ConsumerState<HabitEditScreen> {
   HabitScheduleKind _scheduleKind = HabitScheduleKind.daily;
   Set<int> _days = {1, 2, 3, 4, 5};
   int _times = 3;
+  int? _reminder;
   bool _loaded = false;
 
   bool get _isNew => widget.id == null;
@@ -51,6 +52,17 @@ class _HabitEditScreenState extends ConsumerState<HabitEditScreen> {
     _scheduleKind = h.schedule.kind;
     if (h.schedule.kind == HabitScheduleKind.weekdays) _days = {...h.schedule.days};
     if (h.schedule.isWeekly) _times = h.schedule.times;
+    _reminder = h.reminderMinutes;
+  }
+
+  Future<void> _pickReminder() async {
+    final r = _reminder ?? 20 * 60;
+    final t = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: r ~/ 60, minute: r % 60),
+      helpText: 'Giờ nhắc',
+    );
+    if (t != null) setState(() => _reminder = t.hour * 60 + t.minute);
   }
 
   HabitSchedule get _schedule => switch (_scheduleKind) {
@@ -78,9 +90,9 @@ class _HabitEditScreenState extends ConsumerState<HabitEditScreen> {
       HabitKind.count => _unit.text.trim(),
     };
     if (_isNew) {
-      await repo.add(name: _name.text.trim(), iconKey: _icon, target: target, unit: unit, schedule: _schedule);
+      await repo.add(name: _name.text.trim(), iconKey: _icon, target: target, unit: unit, schedule: _schedule, reminderMinutes: _reminder);
     } else {
-      await repo.update(widget.id!, name: _name.text.trim(), iconKey: _icon, target: target, unit: unit, schedule: _schedule);
+      await repo.update(widget.id!, name: _name.text.trim(), iconKey: _icon, target: target, unit: unit, schedule: _schedule, reminderMinutes: _reminder);
     }
     if (router.canPop()) router.pop();
   }
@@ -219,6 +231,37 @@ class _HabitEditScreenState extends ConsumerState<HabitEditScreen> {
               style: AppText.caption.copyWith(color: c.textMuted),
             ),
           ],
+          const SizedBox(height: 20),
+          const SectionHeader(title: 'Nhắc nhở'),
+          AppCard(
+            padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+            onTap: _pickReminder,
+            child: Row(children: [
+              Icon(Icons.notifications_none_rounded, color: c.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  _reminder == null
+                      ? 'Không nhắc'
+                      : 'Nhắc lúc ${(_reminder! ~/ 60).toString().padLeft(2, '0')}:${(_reminder! % 60).toString().padLeft(2, '0')}',
+                  style: AppText.bodyMedium.copyWith(color: c.text),
+                ),
+              ),
+              if (_reminder != null)
+                IconButton(
+                  tooltip: 'Tắt nhắc',
+                  onPressed: () => setState(() => _reminder = null),
+                  icon: Icon(Icons.close_rounded, color: c.textMuted),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text('Đặt giờ', style: AppText.label.copyWith(color: c.primary)),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          Text('Không nhắc nếu đã xong hoặc bỏ qua trong ngày.', style: AppText.caption.copyWith(color: c.textMuted)),
           const SizedBox(height: 28),
           if (_error != null && _name.text.isNotEmpty)
             Padding(

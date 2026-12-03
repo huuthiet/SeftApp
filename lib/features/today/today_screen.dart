@@ -55,7 +55,10 @@ class TodayScreen extends ConsumerWidget {
                 Text(greeting(now), style: AppText.display.copyWith(color: c.text)),
               ]),
             ),
-            RoundIconButton(icon: Icons.notifications_none_rounded, onPressed: () {}),
+            Tooltip(
+              message: 'Cài đặt',
+              child: RoundIconButton(icon: Icons.settings_outlined, onPressed: () => context.push('/settings')),
+            ),
           ]),
           const SizedBox(height: 20),
           _ProgressCard(done: doneCount, total: total),

@@ -72,6 +72,9 @@ class Habits extends Table {
   /// Set while the habit is paused (schema v3). Paused days are back-filled
   /// as skipped on resume so the streak survives.
   DateTimeColumn get pausedAt => dateTime().nullable()();
+
+  /// Daily reminder time in minutes after midnight (schema v6); null = none.
+  IntColumn get reminderMinutes => integer().nullable()();
 }
 
 @DataClassName('HabitLogRow')

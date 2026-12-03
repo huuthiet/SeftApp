@@ -1,8 +1,7 @@
 import 'package:drift/drift.dart';
 
-import '../../core/utils/text.dart';
-
 import '../../core/utils/dates.dart';
+import '../../core/utils/text.dart';
 import '../db/database.dart';
 import '../habit_stats.dart';
 import '../icon_registry.dart';
@@ -54,6 +53,7 @@ class HabitRepository {
     int target = 1,
     String unit = '',
     HabitSchedule schedule = const HabitSchedule.daily(),
+    int? reminderMinutes,
   }) async {
     final maxOrder = _h.sortOrder.max();
     final row = await (_db.selectOnly(_h)..addColumns([maxOrder])).getSingle();
@@ -63,6 +63,7 @@ class HabitRepository {
           target: Value(target < 1 ? 1 : target),
           unit: Value(unit),
           schedule: Value(schedule.encode()),
+          reminderMinutes: Value(reminderMinutes),
           sortOrder: Value((row.read(maxOrder) ?? -1) + 1),
         ));
   }
@@ -74,6 +75,7 @@ class HabitRepository {
     required int target,
     required String unit,
     required HabitSchedule schedule,
+    int? reminderMinutes,
   }) =>
       (_db.update(_h)..where((x) => x.id.equals(id))).write(HabitsCompanion(
         name: Value(name),
@@ -81,6 +83,7 @@ class HabitRepository {
         target: Value(target < 1 ? 1 : target),
         unit: Value(unit),
         schedule: Value(schedule.encode()),
+        reminderMinutes: Value(reminderMinutes),
       ));
 
   // ------------------------------------------------------------------- logs
@@ -207,6 +210,7 @@ class HabitRepository {
       schedule: schedule,
       pausedAt: r.pausedAt,
       archived: r.archived,
+      reminderMinutes: r.reminderMinutes,
       logs: logs,
       value: todayLog == null || todayLog.skipped ? 0 : todayLog.value,
       streak: HabitStats.currentStreak(logs, r.target, r.createdAt, now, schedule: schedule),

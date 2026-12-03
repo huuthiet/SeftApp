@@ -1,29 +1,43 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/router.dart';
 import 'core/theme/app_theme.dart';
+import 'data/settings.dart';
+import 'features/lock/app_lock.dart';
+import 'features/reminders/reminder_sync.dart';
 
-void main() {
-  runApp(const ProviderScope(child: SeftApp()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance();
+  runApp(ProviderScope(
+    overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+    child: const SeftApp(),
+  ));
 }
 
-class SeftApp extends StatelessWidget {
+class SeftApp extends ConsumerWidget {
   const SeftApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp.router(
       title: 'SeftApp',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
-      themeMode: ThemeMode.system,
+      themeMode: ref.watch(settingsProvider.select((s) => s.themeMode)),
       // Vietnamese date/time pickers & system strings.
       locale: const Locale('vi'),
       supportedLocales: const [Locale('vi'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: appRouter,
+      // Above the navigator: the lock covers every page and dialog.
+      builder: (context, child) => ReminderSync(
+        openRoute: (route) => appRouter.push(route),
+        child: AppLockGate(child: child!),
+      ),
     );
   }
 }

@@ -5,8 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:seft_app/data/db/database.dart';
 import 'package:seft_app/data/providers.dart';
+import 'package:seft_app/data/settings.dart';
+import 'package:seft_app/features/lock/app_lock.dart';
 import 'package:seft_app/features/finance/txn_edit_screen.dart';
 import 'package:seft_app/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('navigates tabs and adds an expense via quick add', (tester) async {
@@ -31,8 +34,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    SharedPreferences.setMockInitialValues({});
+    final prefs = (await tester.runAsync(SharedPreferences.getInstance))!;
+
     await tester.pumpWidget(ProviderScope(
-      overrides: [databaseProvider.overrideWithValue(db)],
+      overrides: [databaseProvider.overrideWithValue(db), sharedPreferencesProvider.overrideWithValue(prefs)],
       child: const SeftApp(),
     ));
     await settle();
@@ -74,6 +80,8 @@ void main() {
     expect(find.text('Thói quen mới'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'Thiền');
     await tester.tap(find.text('Chọn thứ'));
+    await settle();
+    await tester.ensureVisible(find.text('Tạo thói quen'));
     await settle();
     await tester.tap(find.text('Tạo thói quen'));
     await settle();
@@ -166,6 +174,49 @@ void main() {
     expect(find.text('ý tưởng app'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await settle();
+
+    // Settings: dark theme, then turn on the PIN lock.
+    await tester.tap(find.text('Hôm nay').last);
+    await settle();
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await settle();
+    expect(find.text('Cài đặt'), findsOneWidget);
+    await tester.tap(find.text('Tối'));
+    await settle();
+    expect(Theme.of(tester.element(find.text('Cài đặt'))).brightness, Brightness.dark);
+    await tester.tap(find.text('Khoá bằng mã PIN'));
+    await settle();
+    for (final pass in [1, 2]) {
+      for (final d in ['1', '2', '3', '4']) {
+        await tester.tap(find.text(d));
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 200));
+      await settle();
+      if (pass == 1) expect(find.text('Nhập lại mã PIN'), findsOneWidget);
+    }
+    final container = ProviderScope.containerOf(tester.element(find.byType(SeftApp)));
+    expect(container.read(settingsProvider).checkPin('1234'), isTrue);
+    expect(prefs.getString('settings.v1'), isNot(contains('1234')));
+
+    // Lock (as after leaving the app): wrong PIN, then the right one.
+    container.read(appLockProvider.notifier).lock();
+    await settle();
+    expect(find.text('SeftApp đang khoá'), findsOneWidget);
+    Future<void> enter(String pin) async {
+      for (final d in pin.split('')) {
+        await tester.tap(find.descendant(of: find.byType(LockScreen), matching: find.text(d)));
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 200));
+      await settle();
+    }
+
+    await enter('0000');
+    expect(find.textContaining('Sai mã PIN'), findsOneWidget);
+    await enter('1234');
+    expect(find.text('SeftApp đang khoá'), findsNothing);
+    expect(find.text('Cài đặt'), findsOneWidget);
 
     // Dispose the widget tree (cancels stream subscriptions) before closing the DB.
     await tester.pumpWidget(const SizedBox());

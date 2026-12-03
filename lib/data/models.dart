@@ -109,6 +109,7 @@ class Habit {
     this.skipNote,
     this.pausedAt,
     this.archived = false,
+    this.reminderMinutes,
     this.weekDone = 0,
     this.rate = 0,
     this.totalDone = 0,
@@ -124,6 +125,9 @@ class Habit {
   final HabitSchedule schedule;
   final DateTime? pausedAt;
   final bool archived;
+
+  /// Daily reminder, minutes after midnight; null = no reminder.
+  final int? reminderMinutes;
 
   /// Done days this week (for "N times per week").
   final int weekDone;

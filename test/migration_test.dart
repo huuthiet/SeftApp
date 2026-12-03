@@ -24,7 +24,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 5);
+    await verifier.migrateAndValidate(db, 6);
 
     final rows = await db.select(db.tasks).get();
     expect(rows.single.title, 'Việc cũ');
@@ -49,7 +49,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 5);
+    await verifier.migrateAndValidate(db, 6);
     final h = await db.select(db.habits).getSingle();
     expect([h.name, h.target, h.unit, h.pausedAt], ['Uống nước', 8, 'ly', null]);
     expect(await db.select(db.habitLogs).get(), hasLength(1));
@@ -69,7 +69,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 5);
+    await verifier.migrateAndValidate(db, 6);
     final c = await db.select(db.categories).getSingle();
     expect([c.name, c.colorIndex], ['Ăn uống', null]);
     final t = await db.select(db.transactions).getSingle();
@@ -90,7 +90,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 5);
+    await verifier.migrateAndValidate(db, 6);
     final notes = await (db.select(db.notes)..orderBy([(n) => OrderingTerm.asc(n.id)])).get();
     expect(notes.map((n) => n.body), ['Ý tưởng app', 'Sách hay\nAtomic Habits']);
     expect(notes.first.createdAt, DateTime.fromMillisecondsSinceEpoch(1764633600 * 1000));
@@ -98,10 +98,30 @@ void main() {
     await db.close();
   });
 
+  test('v5 -> v6 adds habits.reminder_minutes, keeps habits & notes', () async {
+    final schema = await verifier.schemaAt(5);
+    final old = GeneratedHelper().databaseForVersion(schema.newConnection(), 5);
+    await old.customStatement(
+      "INSERT INTO habits (id, name, icon_key, target, unit, sort_order, archived, created_at) "
+      "VALUES (1, 'Đọc sách', 'book', 1, '', 0, 0, 1764633600)",
+    );
+    await old.customStatement("INSERT INTO notes (body, pinned, created_at, updated_at) VALUES ('Ý tưởng', 1, 1764633600, 1764633600)");
+    await old.close();
+
+    final db = AppDatabase(executor: schema.newConnection());
+    await verifier.migrateAndValidate(db, 6);
+    final h = await db.select(db.habits).getSingle();
+    expect([h.name, h.reminderMinutes], ['Đọc sách', null]);
+    await (db.update(db.habits)..where((x) => x.id.equals(1))).write(const HabitsCompanion(reminderMinutes: Value(1200)));
+    expect((await db.select(db.habits).getSingle()).reminderMinutes, 1200);
+    expect((await db.select(db.notes).getSingle()).pinned, isTrue);
+    await db.close();
+  });
+
   test('v1 -> latest in one go', () async {
     final schema = await verifier.schemaAt(1);
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 5);
+    await verifier.migrateAndValidate(db, 6);
     await db.close();
   });
 }
