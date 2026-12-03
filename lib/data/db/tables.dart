@@ -159,3 +159,17 @@ class Recurrings extends Table {
   BoolColumn get autoRenew => boolean().withDefault(const Constant(false))();
   BoolColumn get active => boolean().withDefault(const Constant(true))();
 }
+
+// ---------------------------------------------------------------------------
+// Notes (schema v5)
+// ---------------------------------------------------------------------------
+
+/// Free-form notes from Quick Add ("note: …") or the notes screen.
+@DataClassName('NoteRow')
+class Notes extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get body => text()();
+  BoolColumn get pinned => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+}

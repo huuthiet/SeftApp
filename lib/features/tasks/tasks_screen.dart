@@ -79,7 +79,14 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          Text('Công việc', style: AppText.display.copyWith(color: c.text)),
+          Row(children: [
+            Expanded(child: Text('Công việc', style: AppText.display.copyWith(color: c.text))),
+            TextButton.icon(
+              onPressed: () => context.push('/notes'),
+              icon: const Icon(Icons.menu_book_outlined, size: 18),
+              label: const Text('Ghi chú'),
+            ),
+          ]),
           const SizedBox(height: 16),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,

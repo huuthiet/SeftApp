@@ -137,6 +137,36 @@ void main() {
     final txns = await tester.runAsync(() => db.select(db.transactions).get());
     expect(txns!.any((t) => t.note == 'bánh mì' && t.amount == -30000), isTrue);
 
+    // Quick add with an @account picked from the suggestions.
+    await tester.tap(find.byIcon(Icons.add_rounded).last);
+    await settle();
+    await tester.enterText(find.byType(TextField), '-20k gửi xe @vi');
+    await settle();
+    await tester.tap(find.widgetWithText(ActionChip, 'Ví điện tử'));
+    await settle();
+    expect(find.text('-20k gửi xe @ví-điện-tử '), findsOneWidget);
+    await tester.tap(find.text('Lưu giao dịch'));
+    await settle();
+    final parking = await tester.runAsync(() => (db.select(db.transactions)..where((t) => t.note.equals('gửi xe'))).getSingle());
+    final wallet = await tester.runAsync(() => (db.select(db.accounts)..where((a) => a.name.equals('Ví điện tử'))).getSingle());
+    expect(parking!.accountId, wallet!.id);
+
+    // Quick add a note, then find it on the notes screen.
+    await tester.tap(find.byIcon(Icons.add_rounded).last);
+    await settle();
+    await tester.enterText(find.byType(TextField), 'note: ý tưởng app');
+    await settle();
+    await tester.tap(find.text('Lưu ghi chú'));
+    await settle();
+    expect((await tester.runAsync(() => db.select(db.notes).get()))!.single.body, 'ý tưởng app');
+    await tester.tap(find.text('Việc').last);
+    await settle();
+    await tester.tap(find.text('Ghi chú'));
+    await settle();
+    expect(find.text('ý tưởng app'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await settle();
+
     // Dispose the widget tree (cancels stream subscriptions) before closing the DB.
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(db.close);

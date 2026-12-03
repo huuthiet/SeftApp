@@ -8,7 +8,7 @@ export 'tables.dart';
 
 part 'database.g.dart';
 
-@DriftDatabase(tables: [Tasks, Habits, HabitLogs, Accounts, Categories, Transactions, Recurrings])
+@DriftDatabase(tables: [Tasks, Habits, HabitLogs, Accounts, Categories, Transactions, Recurrings, Notes])
 class AppDatabase extends _$AppDatabase {
   /// [executor] lets tests pass an in-memory database.
   /// [seedDemoData] fills sample tasks/habits/transactions on first creation.
@@ -26,11 +26,12 @@ class AppDatabase extends _$AppDatabase {
 
   /// v1: initial schema · v2: `tasks.parent_id` (subtasks) ·
   /// v3: `habits.paused_at` · v4: `categories.color_index`,
-  /// `transactions.transfer_id`.
+  /// `transactions.transfer_id` · v5: `notes` table (old "#ghi-chú" tasks
+  /// are moved into it).
   /// When bumping: dump the schema first (`dart run drift_dev schema dump
   /// lib/data/db/database.dart drift_schemas/`) and add a migration test.
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -49,6 +50,17 @@ class AppDatabase extends _$AppDatabase {
           if (from < 4) {
             await m.addColumn(categories, categories.colorIndex);
             await m.addColumn(transactions, transactions.transferId);
+          }
+          if (from < 5) {
+            await m.createTable(notes);
+            // Quick Add used to store notes as tasks tagged #ghi-chú.
+            const tagged = "tags LIKE '%\"ghi-chú\"%' AND parent_id IS NULL";
+            await customStatement(
+              "INSERT INTO notes (body, pinned, created_at, updated_at) "
+              "SELECT CASE WHEN note IS NULL OR TRIM(note) = '' THEN title ELSE title || char(10) || note END, "
+              "0, created_at, created_at FROM tasks WHERE $tagged",
+            );
+            await customStatement('DELETE FROM tasks WHERE $tagged');
           }
         },
         beforeOpen: (details) async {

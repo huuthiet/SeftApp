@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
+import 'package:drift/drift.dart' show OrderingTerm, Value, driftRuntimeOptions;
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seft_app/data/db/database.dart';
@@ -24,7 +24,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 4);
+    await verifier.migrateAndValidate(db, 5);
 
     final rows = await db.select(db.tasks).get();
     expect(rows.single.title, 'Việc cũ');
@@ -49,7 +49,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 4);
+    await verifier.migrateAndValidate(db, 5);
     final h = await db.select(db.habits).getSingle();
     expect([h.name, h.target, h.unit, h.pausedAt], ['Uống nước', 8, 'ly', null]);
     expect(await db.select(db.habitLogs).get(), hasLength(1));
@@ -69,7 +69,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 4);
+    await verifier.migrateAndValidate(db, 5);
     final c = await db.select(db.categories).getSingle();
     expect([c.name, c.colorIndex], ['Ăn uống', null]);
     final t = await db.select(db.transactions).getSingle();
@@ -77,10 +77,31 @@ void main() {
     await db.close();
   });
 
+  test('v4 -> v5 adds notes and moves #ghi-chú tasks into them', () async {
+    final schema = await verifier.schemaAt(4);
+    final old = GeneratedHelper().databaseForVersion(schema.newConnection(), 4);
+    Future<void> task(String title, String tags, {String note = 'NULL', String parent = 'NULL'}) => old.customStatement(
+          "INSERT INTO tasks (title, note, has_time, tags, priority, postponed_count, created_at, parent_id) "
+          "VALUES ('$title', $note, 0, '$tags', 0, 0, 1764633600, $parent)",
+        );
+    await task('Ý tưởng app', '["ghi-chú"]');
+    await task('Sách hay', '["ghi-chú"]', note: "'Atomic Habits'");
+    await task('Mua sữa', '["nhà"]');
+    await old.close();
+
+    final db = AppDatabase(executor: schema.newConnection());
+    await verifier.migrateAndValidate(db, 5);
+    final notes = await (db.select(db.notes)..orderBy([(n) => OrderingTerm.asc(n.id)])).get();
+    expect(notes.map((n) => n.body), ['Ý tưởng app', 'Sách hay\nAtomic Habits']);
+    expect(notes.first.createdAt, DateTime.fromMillisecondsSinceEpoch(1764633600 * 1000));
+    expect((await db.select(db.tasks).get()).map((t) => t.title), ['Mua sữa']);
+    await db.close();
+  });
+
   test('v1 -> latest in one go', () async {
     final schema = await verifier.schemaAt(1);
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 4);
+    await verifier.migrateAndValidate(db, 5);
     await db.close();
   });
 }

@@ -313,3 +313,21 @@ class MonthSummary {
 
   int get net => income + expense;
 }
+
+class Note {
+  const Note({required this.id, required this.body, required this.createdAt, required this.updatedAt, this.pinned = false});
+  final int id;
+  final String body;
+  final bool pinned;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  /// First non-empty line.
+  String get title => body.split('\n').map((l) => l.trim()).firstWhere((l) => l.isNotEmpty, orElse: () => '');
+
+  /// Everything after the title line, trimmed.
+  String get preview {
+    final lines = body.trim().split('\n');
+    return lines.length < 2 ? '' : lines.skip(1).join('\n').trim();
+  }
+}

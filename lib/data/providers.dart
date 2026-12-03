@@ -6,6 +6,7 @@ import 'db/database.dart';
 import 'models.dart';
 import 'repositories/finance_repository.dart';
 import 'repositories/habit_repository.dart';
+import 'repositories/note_repository.dart';
 import 'repositories/task_repository.dart';
 
 /// The single database instance. Overridden in tests with an in-memory DB.
@@ -21,6 +22,7 @@ final databaseProvider = Provider<AppDatabase>((ref) {
 final taskRepositoryProvider = Provider((ref) => TaskRepository(ref.watch(databaseProvider)));
 final habitRepositoryProvider = Provider((ref) => HabitRepository(ref.watch(databaseProvider)));
 final financeRepositoryProvider = Provider((ref) => FinanceRepository(ref.watch(databaseProvider)));
+final noteRepositoryProvider = Provider((ref) => NoteRepository(ref.watch(databaseProvider)));
 
 // ------------------------------------------------------------ streams
 
@@ -30,6 +32,22 @@ final tasksProvider = StreamProvider<List<Task>>((ref) => ref.watch(taskReposito
 final taskByIdProvider = Provider.family<Task?, int>(
   (ref, id) => ref.watch(tasksProvider).value?.where((t) => t.id == id).firstOrNull,
 );
+
+final notesProvider = StreamProvider<List<Note>>((ref) => ref.watch(noteRepositoryProvider).watchAll());
+
+/// Tags used by tasks, most used first (for Quick Add suggestions).
+final usedTagsProvider = Provider<List<String>>((ref) {
+  final counts = <String, int>{};
+  void visit(Task t) {
+    for (final tag in t.tags) {
+      counts[tag] = (counts[tag] ?? 0) + 1;
+    }
+    t.subtasks.forEach(visit);
+  }
+
+  (ref.watch(tasksProvider).value ?? const <Task>[]).forEach(visit);
+  return (counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!)));
+});
 
 final habitsProvider = StreamProvider<List<Habit>>((ref) => ref.watch(habitRepositoryProvider).watchAll());
 

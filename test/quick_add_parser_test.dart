@@ -54,6 +54,33 @@ void main() {
       final r = parser.parse('+1,5tr thưởng') as TxnInput;
       expect(r.amount, 1500000);
     });
+
+    test('@account anywhere in the note', () {
+      final r = parser.parse('-50k grab @momo về nhà') as TxnInput;
+      expect(r.amount, -50000);
+      expect(r.account, 'momo');
+      expect(r.note, 'grab về nhà');
+      expect((parser.parse('-50k grab') as TxnInput).account, isNull);
+    });
+
+    test('thousands separators vs decimals', () {
+      expect((parser.parse('-45.000 phở') as TxnInput).amount, -45000);
+      expect((parser.parse('+1.500.000đ lương') as TxnInput).amount, 1500000);
+      expect((parser.parse('-2.5k trà đá') as TxnInput).amount, -2500);
+    });
+
+    test('spoken form (voice)', () {
+      final a = parser.parse('chi 45 nghìn ăn trưa') as TxnInput;
+      expect([a.amount, a.note], [-45000, 'ăn trưa']);
+      final b = parser.parse('Thu 15 triệu lương') as TxnInput;
+      expect(b.amount, 15000000);
+      expect((parser.parse('trả 120.000 đồng tiền điện') as TxnInput).amount, -120000);
+    });
+
+    test('spoken prefix without money stays a task', () {
+      expect(parser.parse('thu 2 cái áo'), isA<TaskInput>());
+      expect(parser.parse('chi tiết báo cáo'), isA<TaskInput>());
+    });
   });
 
   test('habit check', () {

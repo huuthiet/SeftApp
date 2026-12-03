@@ -1,5 +1,7 @@
 import 'package:drift/drift.dart';
 
+import '../../core/utils/text.dart';
+
 import '../../core/utils/dates.dart';
 import '../db/database.dart';
 import '../habit_stats.dart';
@@ -162,15 +164,14 @@ class HabitRepository {
 
   // ----------------------------------------------------------------- lookup
 
-  /// Finds an active habit whose name contains [query] (case-insensitive).
+  /// Finds an active habit by name, accent-insensitive ("doc sach" finds
+  /// "Đọc sách"): exact match first, then contains either way.
   Future<int?> findByName(String query) async {
-    final q = query.trim().toLowerCase();
+    final q = foldVi(query.trim());
     if (q.isEmpty) return null;
     final rows = await (_db.select(_h)..where((x) => x.archived.equals(false) & x.pausedAt.isNull())).get();
-    for (final r in rows) {
-      if (r.name.toLowerCase().contains(q) || q.contains(r.name.toLowerCase())) return r.id;
-    }
-    return null;
+    return rows.where((r) => foldVi(r.name) == q).firstOrNull?.id ??
+        rows.where((r) => foldVi(r.name).contains(q) || q.contains(foldVi(r.name))).firstOrNull?.id;
   }
 
   // ---------------------------------------------------------------- helpers

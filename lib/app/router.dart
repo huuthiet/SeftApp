@@ -9,6 +9,7 @@ import '../features/finance/txn_edit_screen.dart';
 import '../features/habits/habit_detail_screen.dart';
 import '../features/habits/habit_edit_screen.dart';
 import '../features/habits/habits_screen.dart';
+import '../features/notes/notes_screen.dart';
 import '../features/shell/app_shell.dart';
 import '../features/shell/daily_maintenance.dart';
 import '../features/tasks/task_detail_screen.dart';
@@ -32,6 +33,10 @@ final appRouter = GoRouter(
       path: '/task/:id',
       builder: (_, state) => TaskDetailScreen(id: int.parse(state.pathParameters['id']!)),
     ),
+    // Notes
+    GoRoute(path: '/notes', builder: (_, _) => const NotesScreen()),
+    GoRoute(path: '/note/new', builder: (_, _) => const NoteEditScreen()),
+    GoRoute(path: '/note/:id', builder: (_, state) => NoteEditScreen(id: int.parse(state.pathParameters['id']!))),
     GoRoute(path: '/habit/new', builder: (_, _) => const HabitEditScreen()),
     // Finance
     GoRoute(

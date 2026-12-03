@@ -6,6 +6,7 @@ import 'package:seft_app/data/db/database.dart';
 import 'package:seft_app/data/models.dart';
 import 'package:seft_app/data/repositories/finance_repository.dart';
 import 'package:seft_app/data/repositories/habit_repository.dart';
+import 'package:seft_app/data/repositories/note_repository.dart';
 import 'package:seft_app/data/repositories/task_repository.dart';
 
 void main() {
@@ -262,6 +263,7 @@ void main() {
       final id = await repo.add(name: 'Đọc sách');
       expect(await repo.findByName('đọc SÁCH'), id);
       expect(await repo.findByName('chạy bộ'), isNull);
+      expect(await repo.findByName('doc sach'), id); // without diacritics
     });
   });
 
@@ -428,6 +430,40 @@ void main() {
       final txns = await db.select(db.transactions).get();
       expect(txns.single.amount, -260000);
       expect(txns.single.recurringId, id);
+    });
+  });
+
+  group('NoteRepository', () {
+    late NoteRepository repo;
+    setUp(() => repo = NoteRepository(db));
+
+    test('add, update, title & preview', () async {
+      final id = await repo.add('  Ý tưởng app\nGhi chép giọng nói\n');
+      var n = (await repo.byId(id))!;
+      expect([n.title, n.preview, n.pinned], ['Ý tưởng app', 'Ghi chép giọng nói', false]);
+      await repo.update(id, 'Mới');
+      n = (await repo.byId(id))!;
+      expect([n.body, n.preview], ['Mới', '']);
+      expect(n.updatedAt.isBefore(n.createdAt), isFalse);
+    });
+
+    test('pinned first, then most recently edited', () async {
+      final a = await repo.add('A');
+      final b = await repo.add('B');
+      final c = await repo.add('C');
+      await repo.setPinned(a, true);
+      // Make B the most recently edited (timestamps have second precision).
+      await (db.update(db.notes)..where((n) => n.id.equals(b))).write(NotesCompanion(updatedAt: Value(DateTime(2030))));
+      expect((await repo.watchAll().first).map((n) => n.id), [a, b, c]);
+    });
+
+    test('delete returns the row and restore brings it back', () async {
+      final id = await repo.add('Xoá tôi');
+      final row = await repo.delete(id);
+      expect(await repo.byId(id), isNull);
+      await repo.restore(row!);
+      expect((await repo.byId(id))!.body, 'Xoá tôi');
+      expect(await repo.delete(999), isNull);
     });
   });
 }

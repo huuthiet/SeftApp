@@ -4,6 +4,8 @@
 ///   "gọi mẹ mai 17h #gia-đình !2"  -> TaskInput(title: "gọi mẹ", due: tomorrow 17:00, tags, P2)
 ///   "-45k ăn trưa"                  -> TxnInput(amount: -45000, note: "ăn trưa")
 ///   "+15tr lương"                   -> TxnInput(amount: 15000000, note: "lương")
+///   "-50k grab @momo"               -> TxnInput(amount: -50000, note: "grab", account: "momo")
+///   "chi 45 nghìn ăn trưa"          -> TxnInput(amount: -45000, …)  (voice-friendly)
 ///   "xong đọc sách" / "✓ đọc sách"  -> HabitCheckInput(name: "đọc sách")
 ///   "note: ý tưởng app"             -> NoteInput(text: "ý tưởng app")
 library;
@@ -24,11 +26,14 @@ class TaskInput extends ParsedInput {
 }
 
 class TxnInput extends ParsedInput {
-  const TxnInput({required this.amount, required this.note});
+  const TxnInput({required this.amount, required this.note, this.account});
 
   /// VND; negative = expense.
   final int amount;
   final String note;
+
+  /// Raw account token after "@" (e.g. "momo"), resolve with `matchAccount`.
+  final String? account;
 }
 
 class HabitCheckInput extends ParsedInput {
@@ -49,7 +54,14 @@ class QuickAddParser {
   QuickAddParser({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
   final DateTime Function() _clock;
 
-  static final _amount = RegExp(r'^([+-])\s*(\d+(?:[.,]\d+)?)\s*(k|nghìn|ngàn|tr|triệu|m|đ|d)?(?=\s|$)', caseSensitive: false);
+  static const _num = r'(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)';
+  static const _unit = r'(k|nghìn|ngàn|tr|triệu|m|đồng|đ|d)?';
+  static final _amount = RegExp('^([+-])\\s*$_num\\s*$_unit(?=\\s|\$)', caseSensitive: false);
+
+  /// Spoken form: "chi 45 nghìn …", "thu 15 triệu …".
+  static final _spokenAmount =
+      RegExp('^(chi|tiêu|trả|thu|nhận)\\s+$_num\\s*$_unit(?=\\s|\$)', caseSensitive: false);
+  static final _account = RegExp(r'(?:^|\s)@([\p{L}\p{N}_-]+)', unicode: true);
   static final _tag = RegExp(r'(?:^|\s)#([\p{L}\p{N}_-]+)', unicode: true);
   static final _priority = RegExp(r'(?:^|\s)!([1-3])(?=\s|$)');
   static final _time = RegExp(r'(?:^|\s)(?:lúc\s+)?(\d{1,2})(?:h|:|giờ)(\d{2})?(?:\s*(sáng|trưa|chiều|tối))?(?=\s|$)', caseSensitive: false);
@@ -71,20 +83,42 @@ class QuickAddParser {
 
     // Transaction
     final am = _amount.firstMatch(input);
-    if (am != null) {
-      final sign = am.group(1) == '-' ? -1 : 1;
-      final n = double.parse(am.group(2)!.replaceAll(',', '.'));
-      final unit = (am.group(3) ?? '').toLowerCase();
-      final mult = switch (unit) {
-        'k' || 'nghìn' || 'ngàn' => 1000,
-        'tr' || 'triệu' || 'm' => 1000000,
-        _ => 1,
-      };
-      final note = input.substring(am.end).trim();
-      return TxnInput(amount: sign * (n * mult).round(), note: note);
+    if (am != null) return _txn(input, am, am.group(1) == '-' ? -1 : 1, requireUnit: false)!;
+    final sm = _spokenAmount.firstMatch(input);
+    if (sm != null) {
+      final sign = const {'thu', 'nhận'}.contains(sm.group(1)!.toLowerCase()) ? 1 : -1;
+      final t = _txn(input, sm, sign, requireUnit: true);
+      if (t != null) return t;
     }
 
     return _parseTask(input);
+  }
+
+  /// [m] groups: 2 = number, 3 = unit. With [requireUnit] (spoken form) a
+  /// bare small number is not money: "thu 2 cái áo" stays a task.
+  TxnInput? _txn(String input, RegExpMatch m, int sign, {required bool requireUnit}) {
+    final raw = m.group(2)!;
+    final unit = (m.group(3) ?? '').toLowerCase();
+    // "45.000" / "1,500,000" = thousands separators; "1,5" / "2.5" = decimal.
+    final n = RegExp(r'^\d{1,3}(?:[.,]\d{3})+$').hasMatch(raw)
+        ? double.parse(raw.replaceAll(RegExp('[.,]'), ''))
+        : double.parse(raw.replaceAll(',', '.'));
+    final mult = switch (unit) {
+      'k' || 'nghìn' || 'ngàn' => 1000,
+      'tr' || 'triệu' || 'm' => 1000000,
+      _ => 1,
+    };
+    final amount = (n * mult).round();
+    if (requireUnit && unit.isEmpty && amount < 1000) return null;
+
+    var note = input.substring(m.end);
+    String? account;
+    final acc = _account.firstMatch(note);
+    if (acc != null) {
+      account = acc.group(1);
+      note = note.replaceFirst(_account, ' ');
+    }
+    return TxnInput(amount: sign * amount, note: note.replaceAll(RegExp(r'\s+'), ' ').trim(), account: account);
   }
 
   TaskInput _parseTask(String input) {
