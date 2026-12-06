@@ -3,6 +3,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:seft_app/core/widgets/action_feedback.dart';
+import 'package:seft_app/core/widgets/primitives.dart';
 import 'package:seft_app/data/db/database.dart';
 import 'package:seft_app/data/providers.dart';
 import 'package:seft_app/data/settings.dart';
@@ -69,10 +71,36 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settle();
     expect(find.text('Bánh mì'), findsOneWidget);
+
+    // Completing a subtask asks first: "Huỷ" changes nothing…
+    Finder subtaskBox(String title) =>
+        find.descendant(of: find.ancestor(of: find.text(title), matching: find.byType(Row)).first, matching: find.byType(AppCheckbox));
+    await tester.tap(subtaskBox('Trứng'));
+    await settle();
+    expect(find.text('Hoàn thành việc con?'), findsOneWidget);
+    await tester.tap(find.text('Huỷ'));
+    await settle();
+    Future<bool> eggsDone() async => (await tester.runAsync(
+          () => (db.select(db.tasks)..where((t) => t.title.equals('Trứng'))).getSingle(),
+        ))!
+            .completedAt !=
+        null;
+    expect(await eggsDone(), isFalse);
+    // …"Hoàn thành" does it, then a centred popup closes by itself.
+    await tester.tap(subtaskBox('Trứng'));
+    await settle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Hoàn thành'));
+    await settle();
+    expect(find.text('Đã hoàn thành'), findsOneWidget);
+    expect(await eggsDone(), isTrue);
+    await tester.pump(ActionFeedback.undoDuration + const Duration(milliseconds: 100));
+    await settle();
+    expect(find.text('Đã hoàn thành'), findsNothing);
+
     await tester.tap(find.byType(BackButton));
     await settle();
     expect(find.text('Công việc'), findsOneWidget);
-    expect(find.text('1/4'), findsOneWidget); // subtask progress on the row
+    expect(find.text('2/4'), findsOneWidget); // subtask progress on the row
 
     await tester.tap(find.text('Thói quen').last);
     await settle();
@@ -86,15 +114,28 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'Thiền');
     await tester.tap(find.text('Chọn thứ'));
     await settle();
-    await tester.ensureVisible(find.text('Tạo thói quen'));
+    final form = find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first;
+    // Three fixed times a day (07:00, 12:00, 21:00 by default).
+    await tester.scrollUntilVisible(find.text('Chọn mốc giờ'), 200, scrollable: form);
+    await tester.tap(find.text('Chọn mốc giờ'));
+    await settle();
+    expect(find.text('3 lần mỗi ngày'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Tạo thói quen'), 200, scrollable: form);
     await settle();
     await tester.tap(find.text('Tạo thói quen'));
+    await settle();
+    expect(find.text('Bật nhắc nhở?'), findsOneWidget);
+    await tester.tap(find.text('Để sau'));
     await settle();
     expect(find.text('Thiền'), findsWidgets);
     final created = await tester.runAsync(
       () => (db.select(db.habits)..where((h) => h.name.equals('Thiền'))).getSingle(),
     );
     expect(created!.schedule, 'weekdays:1,2,3,4,5');
+    expect([created.daySlots, created.target, created.unit], ['at:420,720,1260', 3, 'lần']);
+    expect(find.text('Đã tạo thói quen'), findsOneWidget);
+    await tester.pump(ActionFeedback.doneDuration);
+    await settle();
 
     // Open a habit's detail page and come back.
     await tester.tap(find.text('Uống nước'));

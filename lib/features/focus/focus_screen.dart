@@ -115,10 +115,10 @@ class _FocusScreenState extends ConsumerState<FocusScreen> {
                 const SizedBox(height: 10),
                 Wrap(spacing: 8, alignment: WrapAlignment.center, children: [
                   for (final m in {15, settings.focusMinutes, 50}.toList()..sort())
-                    ChoiceChip(
-                      label: Text('$m phút'),
+                    ChoicePill(
+                      label: '$m phút',
                       selected: (_minutes ?? settings.focusMinutes) == m,
-                      onSelected: (_) => setState(() => _minutes = m),
+                      onTap: () => setState(() => _minutes = m),
                     ),
                 ]),
                 const SizedBox(height: 14),

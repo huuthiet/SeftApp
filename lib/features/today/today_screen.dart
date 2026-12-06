@@ -166,7 +166,7 @@ class TodayScreen extends ConsumerWidget {
             HabitTile(
               habit: h,
               onTap: () => context.push('/habit/${h.id}'),
-              onToggle: () => HabitActions.tap(ref, h),
+              onToggle: () => HabitActions.tap(context, ref, h),
               onLongPress: () => HabitActions.openLog(context, h),
             ),
             const SizedBox(height: 8),

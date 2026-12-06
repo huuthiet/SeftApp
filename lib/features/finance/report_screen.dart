@@ -21,11 +21,10 @@ class ReportScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
     final month = ref.watch(selectedMonthProvider);
-    final prev = DateTime(month.year, month.month - 1);
-    final s = ref.watch(monthSummaryProvider(month)).value ?? const MonthSummary(income: 0, expense: 0);
-    final p = ref.watch(monthSummaryProvider(prev)).value ?? const MonthSummary(income: 0, expense: 0);
-    final spend = ref.watch(categoryTotalsProvider((month, false))).value ?? const <CategoryTotal>[];
-    final earn = ref.watch(categoryTotalsProvider((month, true))).value ?? const <CategoryTotal>[];
+    final s = ref.watch(selectedSummaryProvider).value ?? const MonthSummary(income: 0, expense: 0);
+    final p = ref.watch(selectedPrevSummaryProvider).value ?? const MonthSummary(income: 0, expense: 0);
+    final spend = ref.watch(selectedCategoryTotalsProvider(false)).value ?? const <CategoryTotal>[];
+    final earn = ref.watch(selectedCategoryTotalsProvider(true)).value ?? const <CategoryTotal>[];
     final notifier = ref.read(selectedMonthProvider.notifier);
 
     return Scaffold(
@@ -135,7 +134,7 @@ class TransactionsScreen extends ConsumerWidget {
     final c = context.colors;
     final month = ref.watch(selectedMonthProvider);
     final notifier = ref.read(selectedMonthProvider.notifier);
-    final all = ref.watch(monthTxnsProvider(month)).value ?? const <Txn>[];
+    final all = ref.watch(selectedTxnsProvider).value ?? const <Txn>[];
     final txns = categoryId == null ? all : all.where((t) => t.categoryId == categoryId).toList();
     final catName = categoryId == null
         ? null

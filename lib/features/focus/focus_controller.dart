@@ -47,13 +47,13 @@ class FocusState {
 }
 
 class FocusController extends Notifier<FocusState> {
-  static const _key = 'focus.v1';
+  static const storageKey = 'focus.v1';
   Timer? _tick;
 
   @override
   FocusState build() {
     ref.onDispose(() => _tick?.cancel());
-    final raw = ref.read(sharedPreferencesProvider).getString(_key);
+    final raw = ref.read(sharedPreferencesProvider).getString(storageKey);
     var s = const FocusState();
     if (raw != null) {
       try {
@@ -66,7 +66,7 @@ class FocusController extends Notifier<FocusState> {
 
   void _save(FocusState s) {
     state = s;
-    ref.read(sharedPreferencesProvider).setString(_key, jsonEncode(s.toJson()));
+    ref.read(sharedPreferencesProvider).setString(storageKey, jsonEncode(s.toJson()));
     _tick?.cancel();
     if (s.running) _tick = Timer(s.remaining(DateTime.now()) + const Duration(milliseconds: 300), check);
   }

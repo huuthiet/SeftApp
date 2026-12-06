@@ -2,7 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/navigation.dart';
+
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/action_feedback.dart';
+import '../../core/widgets/primitives.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
 import '../../core/utils/format.dart';
@@ -107,21 +111,29 @@ class _TxnEditScreenState extends ConsumerState<TxnEditScreen> {
           await repo.updateTxn(widget.id!, amount: signed, accountId: accountId, categoryId: _categoryId, note: _note.text, at: _at);
         }
     }
-    if (router.canPop()) router.pop();
+    router.popOr('/finance');
   }
 
   Future<void> _delete() async {
     final repo = ref.read(financeRepositoryProvider);
-    final messenger = ScaffoldMessenger.of(context);
+    final fb = ActionFeedback.of(context);
     final router = GoRouter.of(context);
+    final transfer = _transferId != null;
+    final ok = await fb.confirm(
+      title: transfer ? 'Xoá chuyển khoản?' : 'Xoá giao dịch?',
+      message: transfer ? 'Cả hai dòng của khoản chuyển ${formatVnd(_amount)} sẽ bị xoá' : '${formatVnd(_amount)}${_note.text.trim().isEmpty ? '' : ' · ${_note.text.trim()}'}',
+      confirmLabel: 'Xoá',
+      destructive: true,
+    );
+    if (!ok) return;
+    router.popOr('/finance');
     final deleted = await repo.deleteTxn(widget.id!);
-    if (router.canPop()) router.pop();
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(deleted.rows.length > 1 ? 'Đã xoá chuyển khoản' : 'Đã xoá giao dịch'),
-        action: SnackBarAction(label: 'Hoàn tác', onPressed: () => repo.restoreTxns(deleted)),
-      ));
+    fb.done(
+      deleted.rows.length > 1 ? 'Đã xoá chuyển khoản' : 'Đã xoá giao dịch',
+      detail: formatVnd(_amount),
+      icon: Icons.delete_outline_rounded,
+      onUndo: () => repo.restoreTxns(deleted),
+    );
   }
 
   @override
@@ -198,16 +210,11 @@ class _TxnEditScreenState extends ConsumerState<TxnEditScreen> {
                       const SizedBox(height: 8),
                       Wrap(spacing: 8, runSpacing: 8, children: [
                         for (final cat in categories)
-                          ChoiceChip(
+                          ChoicePill(
                             avatar: Icon(cat.icon, size: 16, color: c.seriesAt(cat.colorIndex, cat.isIncome ? c.success : c.warning)),
-                            label: Text(cat.name),
+                            label: cat.name,
                             selected: cat.id == _categoryId,
-                            showCheckmark: false,
-                            labelStyle: AppText.label.copyWith(color: cat.id == _categoryId ? c.primary : c.text),
-                            selectedColor: c.primarySoft,
-                            backgroundColor: c.surface,
-                            side: BorderSide(color: cat.id == _categoryId ? c.primary : c.border),
-                            onSelected: (_) => setState(() => _categoryId = cat.id == _categoryId ? null : cat.id),
+                            onTap: () => setState(() => _categoryId = cat.id == _categoryId ? null : cat.id),
                           ),
                       ]),
                       if (_categoryId == null)
@@ -315,19 +322,9 @@ class _AccountChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     return Wrap(spacing: 8, runSpacing: 8, children: [
       for (final a in accounts)
-        ChoiceChip(
-          label: Text(a.name),
-          selected: a.id == selected,
-          showCheckmark: false,
-          labelStyle: AppText.label.copyWith(color: a.id == selected ? c.primary : c.text),
-          selectedColor: c.primarySoft,
-          backgroundColor: c.surface,
-          side: BorderSide(color: a.id == selected ? c.primary : c.border),
-          onSelected: (_) => onSelected(a.id),
-        ),
+        ChoicePill(label: a.name, selected: a.id == selected, onTap: () => onSelected(a.id)),
     ]);
   }
 }

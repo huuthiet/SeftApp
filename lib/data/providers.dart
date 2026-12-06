@@ -102,6 +102,29 @@ final categoryTotalsProvider = StreamProvider.family<List<CategoryTotal>, (DateT
   (ref, key) => ref.watch(financeRepositoryProvider).watchCategoryTotals(key.$1, income: key.$2),
 );
 
+/// Same data for the month picked in [selectedMonthProvider]. Changing the
+/// month re-runs the *same* provider, which keeps showing the previous
+/// month's numbers until the new ones arrive — a family keyed by month
+/// starts empty for each new month (a flash of "0đ").
+final selectedSummaryProvider = StreamProvider<MonthSummary>(
+  (ref) => ref.watch(financeRepositoryProvider).watchMonthSummary(ref.watch(selectedMonthProvider)),
+);
+final selectedPrevSummaryProvider = StreamProvider<MonthSummary>((ref) {
+  final m = ref.watch(selectedMonthProvider);
+  return ref.watch(financeRepositoryProvider).watchMonthSummary(DateTime(m.year, m.month - 1));
+});
+final selectedBudgetsProvider = StreamProvider<List<Budget>>(
+  (ref) => ref.watch(financeRepositoryProvider).watchBudgets(ref.watch(selectedMonthProvider)),
+);
+final selectedTxnsProvider = StreamProvider<List<Txn>>(
+  (ref) => ref.watch(financeRepositoryProvider).watchTxns(month: ref.watch(selectedMonthProvider)),
+);
+
+/// income? → totals per category for the selected month, largest first.
+final selectedCategoryTotalsProvider = StreamProvider.family<List<CategoryTotal>, bool>(
+  (ref, income) => ref.watch(financeRepositoryProvider).watchCategoryTotals(ref.watch(selectedMonthProvider), income: income),
+);
+
 // ------------------------------------------------------------ phase 2
 
 final goalRepositoryProvider = Provider((ref) => GoalRepository(ref.watch(databaseProvider)));

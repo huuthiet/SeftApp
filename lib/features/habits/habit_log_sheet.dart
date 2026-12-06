@@ -5,6 +5,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
 import '../../core/utils/format.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../data/habit_stats.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
@@ -15,10 +16,38 @@ abstract final class HabitActions {
   /// - yes/no & duration habits toggle done,
   /// - quantity habits add 1 (e.g. one more glass of water); once done, a
   ///   tap clears the day.
-  static Future<void> tap(WidgetRef ref, Habit habit) {
+  ///
+  /// Asks first whenever the tap completes or clears the day, then shows a
+  /// "done" popup with undo. A +1 that doesn't reach the target is silent.
+  static Future<void> tap(BuildContext context, WidgetRef ref, Habit habit) async {
     final repo = ref.read(habitRepositoryProvider);
-    if (habit.kind == HabitKind.count && !habit.doneToday) return repo.increment(habit.id, today(), 1);
-    return repo.toggle(habit.id);
+    final fb = ActionFeedback.of(context);
+    final day = today();
+    final before = habit.value;
+    final counting = habit.kind == HabitKind.count && !habit.doneToday;
+    if (counting && before + 1 < habit.target) {
+      await repo.increment(habit.id, day, 1);
+      return;
+    }
+    final completing = !habit.doneToday;
+    final ok = await fb.confirm(
+      title: completing ? 'Hoàn thành thói quen?' : 'Bỏ đánh dấu hôm nay?',
+      message: completing ? '"${habit.name}" hôm nay' : '"${habit.name}" sẽ trở về chưa làm',
+      confirmLabel: completing ? 'Hoàn thành' : 'Bỏ đánh dấu',
+      icon: completing ? Icons.task_alt_rounded : Icons.replay_rounded,
+    );
+    if (!ok) return;
+    if (counting) {
+      await repo.increment(habit.id, day, 1);
+    } else {
+      await repo.toggle(habit.id);
+    }
+    fb.done(
+      completing ? 'Đã hoàn thành' : 'Đã bỏ đánh dấu',
+      detail: completing && habit.streak > 0 ? '${habit.name} · chuỗi ${habit.streak + (habit.schedule.isWeekly ? 0 : 1)} ${habit.streakUnit}' : habit.name,
+      icon: completing ? Icons.check_rounded : Icons.replay_rounded,
+      onUndo: () => repo.setValue(habit.id, day, before),
+    );
   }
 
   static Future<void> openLog(BuildContext context, Habit habit, {DateTime? day}) => showModalBottomSheet<void>(
@@ -84,7 +113,14 @@ class _HabitLogSheetState extends ConsumerState<HabitLogSheet> {
           if (habit.kind == HabitKind.check)
             FilledButton.icon(
               style: done ? FilledButton.styleFrom(backgroundColor: c.success) : null,
-              onPressed: () => set(done ? 0 : 1),
+              onPressed: () => _confirmed(
+                title: done ? 'Bỏ đánh dấu ngày này?' : 'Hoàn thành thói quen?',
+                message: '"${habit.name}" · ${_dayLabel(day)}',
+                confirmLabel: done ? 'Bỏ đánh dấu' : 'Hoàn thành',
+                doneMessage: done ? 'Đã bỏ đánh dấu' : 'Đã hoàn thành',
+                action: () => set(done ? 0 : 1),
+                undo: () => set(value),
+              ),
               icon: Icon(done ? Icons.check_circle_rounded : Icons.check_rounded),
               label: Text(done ? 'Đã hoàn thành — bấm để bỏ' : 'Đánh dấu hoàn thành'),
             )
@@ -114,7 +150,14 @@ class _HabitLogSheetState extends ConsumerState<HabitLogSheet> {
                 label: Text('Đủ mục tiêu', style: AppText.label.copyWith(color: c.success)),
                 backgroundColor: c.successSoft,
                 side: BorderSide.none,
-                onPressed: () => set(habit.target),
+                onPressed: () => _confirmed(
+                  title: 'Đánh dấu đủ mục tiêu?',
+                  message: '"${habit.name}" · ${habit.target} ${habit.unit} · ${_dayLabel(day)}',
+                  confirmLabel: 'Hoàn thành',
+                  doneMessage: 'Đã hoàn thành',
+                  action: () => set(habit.target),
+                  undo: () => set(value),
+                ),
               ),
             ]),
           ],
@@ -152,7 +195,15 @@ class _HabitLogSheetState extends ConsumerState<HabitLogSheet> {
             ]),
           if (entry != null)
             TextButton.icon(
-              onPressed: () => repo.clearDay(habit.id, day),
+              onPressed: () => _confirmed(
+                title: 'Xoá ghi nhận ngày này?',
+                message: '"${habit.name}" · ${_dayLabel(day)}',
+                confirmLabel: 'Xoá',
+                destructive: true,
+                doneMessage: 'Đã xoá ghi nhận',
+                action: () => repo.clearDay(habit.id, day),
+                undo: entry.skipped ? () => repo.skip(habit.id, day, note: entry.note) : () => set(value),
+              ),
               icon: Icon(Icons.restart_alt_rounded, color: c.danger),
               label: Text('Xoá ghi nhận ngày này', style: AppText.bodyMedium.copyWith(color: c.danger)),
             ),
@@ -162,8 +213,36 @@ class _HabitLogSheetState extends ConsumerState<HabitLogSheet> {
   }
 
   Future<void> _skip() async {
-    await ref.read(habitRepositoryProvider).skip(widget.habitId, widget.day, note: _reason.text);
+    final fb = ActionFeedback.of(context);
+    final ok = await fb.confirm(
+      title: 'Bỏ qua ngày này?',
+      message: '${_dayLabel(widget.day)} sẽ không tính là lỡ, chuỗi được giữ',
+      confirmLabel: 'Bỏ qua',
+      icon: Icons.redo_rounded,
+    );
+    if (!ok) return;
+    final repo = ref.read(habitRepositoryProvider);
+    await repo.skip(widget.habitId, widget.day, note: _reason.text);
     if (mounted) setState(() => _showSkip = false);
+    fb.done('Đã bỏ qua', detail: _dayLabel(widget.day), icon: Icons.redo_rounded, onUndo: () => repo.clearDay(widget.habitId, widget.day));
+  }
+
+  static String _dayLabel(DateTime day) => day == today() ? 'hôm nay' : formatDayWithDate(day);
+
+  /// Ask, run [action], then a "done" popup with [undo].
+  Future<void> _confirmed({
+    required String title,
+    required String message,
+    required String confirmLabel,
+    required String doneMessage,
+    required Future<void> Function() action,
+    required Future<void> Function() undo,
+    bool destructive = false,
+  }) async {
+    final fb = ActionFeedback.of(context);
+    if (!await fb.confirm(title: title, message: message, confirmLabel: confirmLabel, destructive: destructive)) return;
+    await action();
+    fb.done(doneMessage, onUndo: undo);
   }
 
   static int _step(Habit h) => h.kind == HabitKind.duration ? 5 : 1;

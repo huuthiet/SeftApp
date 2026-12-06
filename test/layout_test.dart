@@ -162,6 +162,17 @@ void main() {
           appRouter.go(route);
           await settle();
           await shot('$label${route.replaceAll(RegExp('[/?=]'), '_')}');
+          // New habit: custom interval + each "within the day" mode.
+          if (route == '/habit/new') {
+            for (final option in ['Tuỳ chỉnh', 'Lặp theo giờ', 'Chọn mốc giờ']) {
+              // The form is a lazy ListView: scroll until the option is built.
+      await tester.scrollUntilVisible(find.text(option), 200,
+          scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first);
+              await tester.tap(find.text(option));
+              await settle();
+              await shot('${label}_habit_new_$option');
+            }
+          }
           // The calendar's week and day (timeline) views.
           if (route == '/calendar') {
             for (final view in ['Tuần', 'Ngày']) {

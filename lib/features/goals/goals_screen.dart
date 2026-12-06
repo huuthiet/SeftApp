@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
 import '../../core/utils/format.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/widgets/primitives.dart';
 import '../../core/widgets/responsive.dart';
 import '../../data/db/database.dart';
@@ -257,20 +258,38 @@ class _GoalEditScreenState extends ConsumerState<GoalEditScreen> {
   }
 
   Future<void> _delete(Goal g) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Xoá "${g.title}"?'),
-        content: const Text('Dữ liệu thói quen / việc / tài khoản liên kết vẫn giữ nguyên.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Huỷ')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Xoá')),
-        ],
-      ),
+    final fb = ActionFeedback.of(context);
+    final ok = await fb.confirm(
+      title: 'Xoá mục tiêu?',
+      message: '"${g.title}" — dữ liệu thói quen / việc / tài khoản liên kết vẫn giữ nguyên.',
+      confirmLabel: 'Xoá',
+      destructive: true,
     );
-    if (ok != true) return;
-    await ref.read(goalRepositoryProvider).delete(g.id);
+    if (!ok) return;
     if (mounted) context.pop();
+    await ref.read(goalRepositoryProvider).delete(g.id);
+    fb.done('Đã xoá', detail: g.title, icon: Icons.delete_outline_rounded);
+  }
+
+  Future<void> _toggleArchive(Goal g) async {
+    final fb = ActionFeedback.of(context);
+    final repo = ref.read(goalRepositoryProvider);
+    if (!g.archived &&
+        !await fb.confirm(
+          title: 'Lưu trữ mục tiêu?',
+          message: '"${g.title}" sẽ ẩn khỏi danh sách. Có thể khôi phục sau.',
+          confirmLabel: 'Lưu trữ',
+          icon: Icons.inventory_2_outlined,
+        )) {
+      return;
+    }
+    await repo.setArchived(g.id, !g.archived);
+    fb.done(
+      g.archived ? 'Đã khôi phục' : 'Đã lưu trữ',
+      detail: g.title,
+      icon: g.archived ? Icons.unarchive_outlined : Icons.inventory_2_outlined,
+      onUndo: () => repo.setArchived(g.id, g.archived),
+    );
   }
 
   @override
@@ -294,7 +313,7 @@ class _GoalEditScreenState extends ConsumerState<GoalEditScreen> {
             PopupMenuButton<String>(
               tooltip: 'Thêm',
               onSelected: (v) => v == 'archive'
-                  ? ref.read(goalRepositoryProvider).setArchived(progress.goal.id, !progress.goal.archived)
+                  ? _toggleArchive(progress.goal)
                   : _delete(progress.goal),
               itemBuilder: (_) => [
                 PopupMenuItem(value: 'archive', child: Text(progress.goal.archived ? 'Khôi phục' : 'Lưu trữ')),

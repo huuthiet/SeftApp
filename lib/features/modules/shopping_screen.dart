@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/widgets/primitives.dart';
 import '../../core/widgets/responsive.dart';
 import '../../data/db/database.dart';
@@ -54,6 +55,7 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
 
   Future<void> _finish(List<ShoppingItemRow> done) async {
     final repo = ref.read(shoppingRepositoryProvider);
+    final fb = ActionFeedback.of(context);
     final record = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -68,7 +70,11 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
     );
     if (record == null) return;
     await repo.clearDone(_list);
-    if (record && mounted) context.push('/txn/new');
+    if (record && mounted) {
+      context.push('/txn/new');
+    } else {
+      fb.done('Đã xong ${done.length} món', detail: _list);
+    }
   }
 
   @override
@@ -90,7 +96,12 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
             color: c.dangerSoft,
             child: Icon(Icons.delete_outline_rounded, color: c.danger),
           ),
-          onDismissed: (_) => repo.delete(i.id),
+          confirmDismiss: (_) => ActionFeedback.of(context).confirm(title: 'Xoá món này?', message: '"${i.name}"', confirmLabel: 'Xoá', destructive: true),
+          onDismissed: (_) async {
+            final fb = ActionFeedback.of(context);
+            await repo.delete(i.id);
+            fb.done('Đã xoá', detail: i.name, icon: Icons.delete_outline_rounded);
+          },
           child: CheckboxListTile(
             value: i.done,
             onChanged: (_) => repo.toggle(i),
@@ -110,10 +121,10 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
         children: [
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final l in lists)
-              ChoiceChip(
-                label: Text('$l (${all.where((i) => i.list == l && !i.done).length})'),
+              ChoicePill(
+                label: '$l (${all.where((i) => i.list == l && !i.done).length})',
                 selected: l == _list,
-                onSelected: (_) => setState(() => _list = l),
+                onTap: () => setState(() => _list = l),
               ),
             ActionChip(avatar: const Icon(Icons.add_rounded, size: 16), label: const Text('Danh sách'), onPressed: _newList),
           ]),

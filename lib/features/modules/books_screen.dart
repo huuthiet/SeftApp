@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/format.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/widgets/primitives.dart';
 import '../../core/widgets/responsive.dart';
 import '../../data/db/database.dart';
@@ -199,8 +200,13 @@ class _BookSheetState extends ConsumerState<_BookSheet> {
               IconButton(
                 tooltip: 'Xoá',
                 onPressed: () async {
-                  await ref.read(bookRepositoryProvider).delete(widget.book!.id);
-                  if (context.mounted) Navigator.pop(context);
+                  final fb = ActionFeedback.of(context);
+                  final nav = Navigator.of(context);
+                  final b = widget.book!;
+                  if (!await fb.confirm(title: 'Xoá sách này?', message: '"${b.title}"', confirmLabel: 'Xoá', destructive: true)) return;
+                  nav.pop();
+                  await ref.read(bookRepositoryProvider).delete(b.id);
+                  fb.done('Đã xoá', detail: b.title, icon: Icons.delete_outline_rounded);
                 },
                 icon: Icon(Icons.delete_outline_rounded, color: c.danger),
               ),

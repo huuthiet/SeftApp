@@ -14,6 +14,7 @@ import '../../data/settings.dart';
 import '../calendar/google_calendar_sync.dart';
 import '../lock/app_lock.dart';
 import '../more/more_screen.dart';
+import '../reminders/reminder_prompt.dart';
 import '../reminders/reminder_service.dart';
 
 final backupServiceProvider = Provider((ref) => BackupService(ref.watch(databaseProvider)));
@@ -52,6 +53,14 @@ class SettingsScreen extends ConsumerWidget {
                 onSelectionChanged: (v) => notifier.update((x) => x.copyWith(themeMode: v.first)),
               ),
             ),
+            const _Divider(),
+            SwitchListTile(
+              title: const Text('Hỏi xác nhận & báo đã xong'),
+              subtitle: const Text('Hỏi trước khi hoàn thành, trả, lưu trữ… và hiện thông báo giữa màn hình khi xong. '
+                  'Khi tắt, thao tác xoá vẫn luôn được hỏi lại.'),
+              value: s.confirmActions,
+              onChanged: (v) => notifier.update((x) => x.copyWith(confirmActions: v)),
+            ),
           ]),
 
           // ---------------------------------------------------- reminders
@@ -67,6 +76,18 @@ class SettingsScreen extends ConsumerWidget {
             ),
             if (remindersOn) ...[
               const _ExactAlarmTile(),
+              SwitchListTile(
+                title: const Text('Âm báo & rung'),
+                subtitle: Text(s.reminderSound ? 'Đổ chuông và rung khi đến giờ' : 'Hiện thông báo im lặng'),
+                value: s.reminderSound,
+                onChanged: (v) => notifier.update((x) => x.copyWith(reminderSound: v)),
+              ),
+              _ChoiceTile<int>(
+                title: 'Nút "Để sau" nhắc lại sau',
+                value: s.snoozeMinutes,
+                options: const [(5, '5 phút'), (10, '10 phút'), (15, '15 phút'), (30, '30 phút'), (60, '1 giờ')],
+                onChanged: (v) => notifier.update((x) => x.copyWith(snoozeMinutes: v)),
+              ),
               const _Divider(),
               SwitchListTile(
                 title: const Text('Việc có giờ'),
@@ -250,15 +271,8 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   static Future<void> _toggleNotifications(BuildContext context, WidgetRef ref, bool on) async {
-    final notifier = ref.read(settingsProvider.notifier);
-    if (!on) return notifier.update((x) => x.copyWith(notificationsEnabled: false));
-    final messenger = ScaffoldMessenger.of(context);
-    final granted = await AppLock.runExternal(() => ref.read(reminderServiceProvider).requestPermission());
-    if (!granted) {
-      messenger.showSnackBar(const SnackBar(content: Text('Chưa được cấp quyền thông báo — hãy bật trong cài đặt của máy')));
-      return;
-    }
-    await notifier.update((x) => x.copyWith(notificationsEnabled: true));
+    if (!on) return ref.read(settingsProvider.notifier).update((x) => x.copyWith(notificationsEnabled: false));
+    await ReminderPrompt.enable(ref, ScaffoldMessenger.of(context));
   }
 
   static Future<void> _openPin(BuildContext context, PinFlow flow) async {
@@ -530,6 +544,9 @@ class _ExactAlarmTile extends ConsumerStatefulWidget {
 class _ExactAlarmTileState extends ConsumerState<_ExactAlarmTile> with WidgetsBindingObserver {
   bool _exact = true;
 
+  /// The phone's own notification permission (can be turned off there).
+  bool _permitted = true;
+
   @override
   void initState() {
     super.initState();
@@ -551,6 +568,10 @@ class _ExactAlarmTileState extends ConsumerState<_ExactAlarmTile> with WidgetsBi
 
   Future<void> _check() async {
     try {
+      final p = await ref.read(reminderServiceProvider).permitted();
+      if (mounted && p != _permitted) setState(() => _permitted = p);
+    } catch (_) {}
+    try {
       final v = await ref.read(reminderServiceProvider).canScheduleExact();
       if (mounted && v != _exact) {
         setState(() => _exact = v);
@@ -562,8 +583,19 @@ class _ExactAlarmTileState extends ConsumerState<_ExactAlarmTile> with WidgetsBi
 
   @override
   Widget build(BuildContext context) {
-    if (_exact) return const SizedBox.shrink();
     final c = context.colors;
+    if (!_permitted) {
+      return ListTile(
+        leading: Icon(Icons.notifications_off_outlined, color: c.danger),
+        title: const Text('Thông báo đang bị chặn'),
+        subtitle: const Text('Máy đang tắt thông báo của SeftApp nên sẽ không có nhắc nhở. Chạm để cấp quyền lại.'),
+        onTap: () async {
+          final ok = await ReminderPrompt.enable(ref, ScaffoldMessenger.maybeOf(context));
+          if (ok) _check();
+        },
+      );
+    }
+    if (_exact) return const SizedBox.shrink();
     return ListTile(
       leading: Icon(Icons.alarm_on_rounded, color: c.warning),
       title: const Text('Cho phép báo đúng giờ'),

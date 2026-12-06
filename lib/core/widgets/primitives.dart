@@ -71,6 +71,61 @@ class TagChip extends StatelessWidget {
   }
 }
 
+/// Selectable pill (replaces ChoiceChip / FilterChip).
+///
+/// Background, border and label switch in the same frame: Material chips
+/// animate the background for ~200 ms while the label colour jumps at once,
+/// so for a few frames the text vanished and the chip flashed the theme's
+/// selection colour.
+///
+/// [strong]: selected = solid text colour with surface text (segment look);
+/// otherwise selected = soft primary tint with a primary border.
+class ChoicePill extends StatelessWidget {
+  const ChoicePill({super.key, required this.label, required this.selected, required this.onTap, this.avatar, this.strong = false});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget? avatar;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final (bg, fg, border) = switch ((strong, selected)) {
+      (true, true) => (c.text, c.surface, c.text),
+      (true, false) => (c.surface, c.text, c.surface),
+      (false, true) => (c.primarySoft, c.primary, c.primary),
+      (false, false) => (c.surface, c.text, c.border),
+    };
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: bg,
+        animationDuration: Duration.zero,
+        shape: StadiumBorder(side: BorderSide(color: border)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 36),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(avatar == null ? 14 : 10, 7, 14, 7),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (avatar != null) ...[avatar!, const SizedBox(width: 6)],
+                Flexible(
+                  child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.label.copyWith(color: fg)),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Square/circle tinted icon container used by habit & transaction rows.
 class IconBadge extends StatelessWidget {
   const IconBadge({super.key, required this.icon, required this.color, required this.background, this.size = 40, this.circle = false});

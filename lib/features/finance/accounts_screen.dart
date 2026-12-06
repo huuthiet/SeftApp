@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/widgets/responsive.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/primitives.dart';
@@ -170,8 +171,19 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
           TextButton(
             onPressed: () async {
               final nav = Navigator.of(context);
-              await repo.setAccountArchived(a.id, !a.archived);
+              final fb = ActionFeedback.of(context);
+              if (!a.archived &&
+                  !await fb.confirm(
+                    title: 'Lưu trữ tài khoản?',
+                    message: '"${a.name}" sẽ ẩn khỏi danh sách, giao dịch vẫn giữ. Có thể khôi phục sau.',
+                    confirmLabel: 'Lưu trữ',
+                    icon: Icons.inventory_2_outlined,
+                  )) {
+                return;
+              }
               nav.pop();
+              await repo.setAccountArchived(a.id, !a.archived);
+              fb.done(a.archived ? 'Đã khôi phục' : 'Đã lưu trữ', detail: a.name, icon: a.archived ? Icons.unarchive_outlined : Icons.inventory_2_outlined);
             },
             child: Text(a.archived ? 'Khôi phục tài khoản' : 'Lưu trữ (ẩn khỏi danh sách)'),
           ),
@@ -179,11 +191,15 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
             onPressed: () async {
               final nav = Navigator.of(context);
               final messenger = ScaffoldMessenger.of(context);
-              final ok = await repo.deleteAccount(a.id);
+              final fb = ActionFeedback.of(context);
+              if (!await fb.confirm(title: 'Xoá tài khoản?', message: '"${a.name}"', confirmLabel: 'Xoá', destructive: true)) return;
               nav.pop();
-              messenger.showSnackBar(SnackBar(
-                content: Text(ok ? 'Đã xoá "${a.name}"' : 'Tài khoản đã có giao dịch — hãy lưu trữ thay vì xoá'),
-              ));
+              final ok = await repo.deleteAccount(a.id);
+              if (ok) {
+                fb.done('Đã xoá', detail: a.name, icon: Icons.delete_outline_rounded);
+              } else {
+                messenger.showSnackBar(const SnackBar(content: Text('Tài khoản đã có giao dịch — hãy lưu trữ thay vì xoá')));
+              }
             },
             child: Text('Xoá tài khoản', style: TextStyle(color: c.danger)),
           ),

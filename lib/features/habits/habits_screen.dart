@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/primitives.dart';
 import '../../data/models.dart';
@@ -60,7 +61,7 @@ class _HabitsScreenState extends ConsumerState<HabitsScreen> {
             HabitCard(
               habit: h,
               onTap: () => context.push('/habit/${h.id}'),
-              onCheck: () => HabitActions.tap(ref, h),
+              onCheck: () => HabitActions.tap(context, ref, h),
               onCheckLongPress: () => HabitActions.openLog(context, h),
               onDayTap: (day) => HabitActions.openLog(context, h, day: day),
             ),
@@ -79,7 +80,11 @@ class _HabitsScreenState extends ConsumerState<HabitsScreen> {
               _CompactRow(
                 habit: h,
                 trailing: TextButton(
-                  onPressed: () => ref.read(habitRepositoryProvider).resume(h.id),
+                  onPressed: () async {
+                    final fb = ActionFeedback.of(context);
+                    await ref.read(habitRepositoryProvider).resume(h.id);
+                    fb.done('Đã tiếp tục', detail: h.name, icon: Icons.play_arrow_rounded);
+                  },
                   child: const Text('Tiếp tục'),
                 ),
               ),

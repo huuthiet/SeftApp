@@ -42,11 +42,13 @@ class _CounterState extends State<_Counter> {
       Center(child: TextButton(onPressed: () => setState(() => n++), child: Text('${widget.name}: $n')));
 }
 
-double _opacityOf(WidgetTester tester, String text) =>
-    tester.widget<Opacity>(find.ancestor(of: find.text(text), matching: find.byType(Opacity)).first).opacity;
+/// Product of every Opacity above [text] (1 when there is none).
+double _opacityOf(WidgetTester tester, String text) => tester
+    .widgetList<Opacity>(find.ancestor(of: find.text(text), matching: find.byType(Opacity)))
+    .fold(1.0, (v, o) => v * o.opacity);
 
 void main() {
-  testWidgets('page push: new page slides + fades in, old page stays opaque', (tester) async {
+  testWidgets('page push: new page slides in opaque, old page stays opaque', (tester) async {
     await tester.pumpWidget(_app(
       home: Builder(
         builder: (context) => Scaffold(
@@ -60,12 +62,42 @@ void main() {
     await tester.tap(find.text('Home'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100)); // mid-transition
-    expect(_opacityOf(tester, 'Detail'), inExclusiveRange(0.0, 1.0));
+    expect(_opacityOf(tester, 'Detail'), 1.0, reason: 'fading showed both pages through each other (flicker)');
     expect(_opacityOf(tester, 'Home'), 1.0, reason: 'the page below must not fade (that showed the background = flash)');
-    final dx = tester.getTopLeft(find.text('Detail')).dx;
-    expect(dx, inExclusiveRange(0.0, SmoothPageTransitionsBuilder.distance));
+    final width = tester.getSize(find.byType(MaterialApp)).width;
+    expect(tester.getTopLeft(find.text('Detail')).dx, inExclusiveRange(0.0, width)); // sliding in from the right
+    expect(tester.getTopLeft(find.text('Home')).dx, lessThan(0)); // drifting left
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Detail')).dx, 0);
+  });
+
+  testWidgets('going back: the top page stays opaque and slides out (no ghosting)', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_app(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (context) => Scaffold(body: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Detail'))),
+            )),
+            child: const Text('Home'),
+          ),
+        ),
+      ),
+    ));
+    final homeX = tester.getTopLeft(find.text('Home')).dx;
+    await tester.tap(find.text('Home'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Detail'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80)); // mid-pop
+    expect(_opacityOf(tester, 'Detail'), 1.0, reason: 'fading out showed both pages at once (flicker)');
+    expect(_opacityOf(tester, 'Home'), 1.0);
+    expect(tester.getTopLeft(find.text('Detail')).dx, greaterThan(0));
+    await tester.pumpAndSettle();
+    expect(find.text('Detail'), findsNothing);
+    expect(tester.getTopLeft(find.text('Home')).dx, homeX);
   });
 
   testWidgets('tabs: slide in the tab direction, keep each tab state', (tester) async {
@@ -81,6 +113,8 @@ void main() {
     final center = tester.getCenter(find.byType(Scaffold)).dx;
     expect(tester.getCenter(find.text('Tab 2: 0')).dx, greaterThan(center));
     expect(tester.getCenter(find.text('Tab 0: 1')).dx, lessThan(center));
+    expect(_opacityOf(tester, 'Tab 2: 0'), 1.0, reason: 'a cross-fade showed both tabs through each other');
+    expect(_opacityOf(tester, 'Tab 0: 1'), 1.0);
     await tester.pumpAndSettle();
     expect(find.text('Tab 0: 1'), findsNothing); // offstage once done
 

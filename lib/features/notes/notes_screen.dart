@@ -10,6 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/text.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/widgets/primitives.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
@@ -66,11 +67,10 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
               runSpacing: 6,
               children: [
                 for (final t in tags)
-                  FilterChip(
-                    label: Text('#$t'),
+                  ChoicePill(
+                    label: '#$t',
                     selected: _tag == t,
-                    showCheckmark: false,
-                    onSelected: (on) => setState(() => _tag = on ? t : null),
+                    onTap: () => setState(() => _tag = _tag == t ? null : t),
                   ),
               ],
             ),
@@ -88,6 +88,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
             Dismissible(
               key: ValueKey('note-${n.id}'),
               direction: DismissDirection.endToStart,
+              confirmDismiss: (_) => NoteActions.confirmDelete(context, n.title),
               background: Container(
                 alignment: Alignment.centerRight,
                 padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -173,22 +174,25 @@ class _NoteCard extends StatelessWidget {
 }
 
 abstract final class NoteActions {
-  /// Deletes with an undo snackbar.
+  static Future<bool> confirmDelete(BuildContext context, String title) => ActionFeedback.of(context).confirm(
+        title: 'Xoá ghi chú?',
+        message: title.isEmpty ? null : '"$title"',
+        confirmLabel: 'Xoá',
+        destructive: true,
+      );
+
+  /// Deletes (already confirmed), then a "done" popup with undo.
   static Future<void> delete(BuildContext context, NoteRepository repo, int id, {VoidCallback? onRestored}) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final fb = ActionFeedback.of(context);
     final row = await repo.delete(id);
     if (row == null) return;
-    messenger.showSnackBar(
-      SnackBar(
-        content: const Text('Đã xoá ghi chú'),
-        action: SnackBarAction(
-          label: 'Hoàn tác',
-          onPressed: () async {
-            await repo.restore(row);
-            onRestored?.call();
-          },
-        ),
-      ),
+    fb.done(
+      'Đã xoá ghi chú',
+      icon: Icons.delete_outline_rounded,
+      onUndo: () async {
+        await repo.restore(row);
+        onRestored?.call();
+      },
     );
   }
 }
@@ -292,14 +296,24 @@ class _NoteEditScreenState extends ConsumerState<NoteEditScreen> {
   }
 
   Future<void> _delete() async {
+    if (_id == null && _controller.text.trim().isEmpty) {
+      _deleted = true;
+      context.pop();
+      return;
+    }
+    final title = Note(id: 0, body: _controller.text, createdAt: DateTime.now(), updatedAt: DateTime.now()).title;
+    if (!await NoteActions.confirmDelete(context, title)) return;
     _debounce?.cancel();
     _deleted = true;
     if (_id != null) {
       await _persist();
       if (!mounted) return;
-      await NoteActions.delete(context, _repo, _id!);
+      final id = _id!;
+      context.pop();
+      await NoteActions.delete(context, _repo, id);
+    } else if (mounted) {
+      context.pop();
     }
-    if (mounted) context.pop();
   }
 
   @override

@@ -1063,6 +1063,17 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, HabitRow> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _daySlotsMeta = const VerificationMeta(
+    'daySlots',
+  );
+  @override
+  late final GeneratedColumn<String> daySlots = GeneratedColumn<String>(
+    'day_slots',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1076,6 +1087,7 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, HabitRow> {
     createdAt,
     pausedAt,
     reminderMinutes,
+    daySlots,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1157,6 +1169,12 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, HabitRow> {
         ),
       );
     }
+    if (data.containsKey('day_slots')) {
+      context.handle(
+        _daySlotsMeta,
+        daySlots.isAcceptableOrUnknown(data['day_slots']!, _daySlotsMeta),
+      );
+    }
     return context;
   }
 
@@ -1210,6 +1228,10 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, HabitRow> {
         DriftSqlType.int,
         data['${effectivePrefix}reminder_minutes'],
       ),
+      daySlots: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}day_slots'],
+      ),
     );
   }
 
@@ -1231,7 +1253,7 @@ class HabitRow extends DataClass implements Insertable<HabitRow> {
   final String unit;
 
   /// Schedule, see `HabitSchedule`: null = every day, "weekdays:1,3,5",
-  /// "weekly:3" (3 times per week).
+  /// "weekly:3" (3 times per week), "every:2:d:2026-12-03" (every 2 days).
   final String? schedule;
   final int sortOrder;
   final bool archived;
@@ -1243,6 +1265,10 @@ class HabitRow extends DataClass implements Insertable<HabitRow> {
 
   /// Daily reminder time in minutes after midnight (schema v6); null = none.
   final int? reminderMinutes;
+
+  /// Times within the day (schema v10), see `DaySlots`: null = once a day,
+  /// "every:120:480-1320", "at:420,720,1260".
+  final String? daySlots;
   const HabitRow({
     required this.id,
     required this.name,
@@ -1255,6 +1281,7 @@ class HabitRow extends DataClass implements Insertable<HabitRow> {
     required this.createdAt,
     this.pausedAt,
     this.reminderMinutes,
+    this.daySlots,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1275,6 +1302,9 @@ class HabitRow extends DataClass implements Insertable<HabitRow> {
     }
     if (!nullToAbsent || reminderMinutes != null) {
       map['reminder_minutes'] = Variable<int>(reminderMinutes);
+    }
+    if (!nullToAbsent || daySlots != null) {
+      map['day_slots'] = Variable<String>(daySlots);
     }
     return map;
   }
@@ -1298,6 +1328,9 @@ class HabitRow extends DataClass implements Insertable<HabitRow> {
       reminderMinutes: reminderMinutes == null && nullToAbsent
           ? const Value.absent()
           : Value(reminderMinutes),
+      daySlots: daySlots == null && nullToAbsent
+          ? const Value.absent()
+          : Value(daySlots),
     );
   }
 
@@ -1318,6 +1351,7 @@ class HabitRow extends DataClass implements Insertable<HabitRow> {
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       pausedAt: serializer.fromJson<DateTime?>(json['pausedAt']),
       reminderMinutes: serializer.fromJson<int?>(json['reminderMinutes']),
+      daySlots: serializer.fromJson<String?>(json['daySlots']),
     );
   }
   @override
@@ -1335,6 +1369,7 @@ class HabitRow extends DataClass implements Insertable<HabitRow> {
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'pausedAt': serializer.toJson<DateTime?>(pausedAt),
       'reminderMinutes': serializer.toJson<int?>(reminderMinutes),
+      'daySlots': serializer.toJson<String?>(daySlots),
     };
   }
 
@@ -1350,6 +1385,7 @@ class HabitRow extends DataClass implements Insertable<HabitRow> {
     DateTime? createdAt,
     Value<DateTime?> pausedAt = const Value.absent(),
     Value<int?> reminderMinutes = const Value.absent(),
+    Value<String?> daySlots = const Value.absent(),
   }) => HabitRow(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -1364,6 +1400,7 @@ class HabitRow extends DataClass implements Insertable<HabitRow> {
     reminderMinutes: reminderMinutes.present
         ? reminderMinutes.value
         : this.reminderMinutes,
+    daySlots: daySlots.present ? daySlots.value : this.daySlots,
   );
   HabitRow copyWithCompanion(HabitsCompanion data) {
     return HabitRow(
@@ -1380,6 +1417,7 @@ class HabitRow extends DataClass implements Insertable<HabitRow> {
       reminderMinutes: data.reminderMinutes.present
           ? data.reminderMinutes.value
           : this.reminderMinutes,
+      daySlots: data.daySlots.present ? data.daySlots.value : this.daySlots,
     );
   }
 
@@ -1396,7 +1434,8 @@ class HabitRow extends DataClass implements Insertable<HabitRow> {
           ..write('archived: $archived, ')
           ..write('createdAt: $createdAt, ')
           ..write('pausedAt: $pausedAt, ')
-          ..write('reminderMinutes: $reminderMinutes')
+          ..write('reminderMinutes: $reminderMinutes, ')
+          ..write('daySlots: $daySlots')
           ..write(')'))
         .toString();
   }
@@ -1414,6 +1453,7 @@ class HabitRow extends DataClass implements Insertable<HabitRow> {
     createdAt,
     pausedAt,
     reminderMinutes,
+    daySlots,
   );
   @override
   bool operator ==(Object other) =>
@@ -1429,7 +1469,8 @@ class HabitRow extends DataClass implements Insertable<HabitRow> {
           other.archived == this.archived &&
           other.createdAt == this.createdAt &&
           other.pausedAt == this.pausedAt &&
-          other.reminderMinutes == this.reminderMinutes);
+          other.reminderMinutes == this.reminderMinutes &&
+          other.daySlots == this.daySlots);
 }
 
 class HabitsCompanion extends UpdateCompanion<HabitRow> {
@@ -1444,6 +1485,7 @@ class HabitsCompanion extends UpdateCompanion<HabitRow> {
   final Value<DateTime> createdAt;
   final Value<DateTime?> pausedAt;
   final Value<int?> reminderMinutes;
+  final Value<String?> daySlots;
   const HabitsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
@@ -1456,6 +1498,7 @@ class HabitsCompanion extends UpdateCompanion<HabitRow> {
     this.createdAt = const Value.absent(),
     this.pausedAt = const Value.absent(),
     this.reminderMinutes = const Value.absent(),
+    this.daySlots = const Value.absent(),
   });
   HabitsCompanion.insert({
     this.id = const Value.absent(),
@@ -1469,6 +1512,7 @@ class HabitsCompanion extends UpdateCompanion<HabitRow> {
     this.createdAt = const Value.absent(),
     this.pausedAt = const Value.absent(),
     this.reminderMinutes = const Value.absent(),
+    this.daySlots = const Value.absent(),
   }) : name = Value(name);
   static Insertable<HabitRow> custom({
     Expression<int>? id,
@@ -1482,6 +1526,7 @@ class HabitsCompanion extends UpdateCompanion<HabitRow> {
     Expression<DateTime>? createdAt,
     Expression<DateTime>? pausedAt,
     Expression<int>? reminderMinutes,
+    Expression<String>? daySlots,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1495,6 +1540,7 @@ class HabitsCompanion extends UpdateCompanion<HabitRow> {
       if (createdAt != null) 'created_at': createdAt,
       if (pausedAt != null) 'paused_at': pausedAt,
       if (reminderMinutes != null) 'reminder_minutes': reminderMinutes,
+      if (daySlots != null) 'day_slots': daySlots,
     });
   }
 
@@ -1510,6 +1556,7 @@ class HabitsCompanion extends UpdateCompanion<HabitRow> {
     Value<DateTime>? createdAt,
     Value<DateTime?>? pausedAt,
     Value<int?>? reminderMinutes,
+    Value<String?>? daySlots,
   }) {
     return HabitsCompanion(
       id: id ?? this.id,
@@ -1523,6 +1570,7 @@ class HabitsCompanion extends UpdateCompanion<HabitRow> {
       createdAt: createdAt ?? this.createdAt,
       pausedAt: pausedAt ?? this.pausedAt,
       reminderMinutes: reminderMinutes ?? this.reminderMinutes,
+      daySlots: daySlots ?? this.daySlots,
     );
   }
 
@@ -1562,6 +1610,9 @@ class HabitsCompanion extends UpdateCompanion<HabitRow> {
     if (reminderMinutes.present) {
       map['reminder_minutes'] = Variable<int>(reminderMinutes.value);
     }
+    if (daySlots.present) {
+      map['day_slots'] = Variable<String>(daySlots.value);
+    }
     return map;
   }
 
@@ -1578,7 +1629,8 @@ class HabitsCompanion extends UpdateCompanion<HabitRow> {
           ..write('archived: $archived, ')
           ..write('createdAt: $createdAt, ')
           ..write('pausedAt: $pausedAt, ')
-          ..write('reminderMinutes: $reminderMinutes')
+          ..write('reminderMinutes: $reminderMinutes, ')
+          ..write('daySlots: $daySlots')
           ..write(')'))
         .toString();
   }
@@ -12293,6 +12345,7 @@ typedef $$HabitsTableCreateCompanionBuilder = HabitsCompanion Function({
   Value<DateTime> createdAt,
   Value<DateTime?> pausedAt,
   Value<int?> reminderMinutes,
+  Value<String?> daySlots,
 });
 typedef $$HabitsTableUpdateCompanionBuilder = HabitsCompanion Function({
   Value<int> id,
@@ -12306,6 +12359,7 @@ typedef $$HabitsTableUpdateCompanionBuilder = HabitsCompanion Function({
   Value<DateTime> createdAt,
   Value<DateTime?> pausedAt,
   Value<int?> reminderMinutes,
+  Value<String?> daySlots,
 });
 
 final class $$HabitsTableReferences
@@ -12411,6 +12465,11 @@ class $$HabitsTableFilterComposer
 
   ColumnFilters<int> get reminderMinutes => $composableBuilder(
     column: $table.reminderMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get daySlots => $composableBuilder(
+    column: $table.daySlots,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12528,6 +12587,11 @@ class $$HabitsTableOrderingComposer
     column: $table.reminderMinutes,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get daySlots => $composableBuilder(
+    column: $table.daySlots,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$HabitsTableAnnotationComposer
@@ -12573,6 +12637,9 @@ class $$HabitsTableAnnotationComposer
     column: $table.reminderMinutes,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get daySlots =>
+      $composableBuilder(column: $table.daySlots, builder: (column) => column);
 
   Expression<T> habitLogsRefs<T extends Object>(
     Expression<T> Function($$HabitLogsTableAnnotationComposer a) f,
@@ -12664,6 +12731,7 @@ class $$HabitsTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> pausedAt = const Value.absent(),
                 Value<int?> reminderMinutes = const Value.absent(),
+                Value<String?> daySlots = const Value.absent(),
               }) => HabitsCompanion(
                 id: id,
                 name: name,
@@ -12676,6 +12744,7 @@ class $$HabitsTableTableManager
                 createdAt: createdAt,
                 pausedAt: pausedAt,
                 reminderMinutes: reminderMinutes,
+                daySlots: daySlots,
               ),
           createCompanionCallback:
               ({
@@ -12690,6 +12759,7 @@ class $$HabitsTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> pausedAt = const Value.absent(),
                 Value<int?> reminderMinutes = const Value.absent(),
+                Value<String?> daySlots = const Value.absent(),
               }) => HabitsCompanion.insert(
                 id: id,
                 name: name,
@@ -12702,6 +12772,7 @@ class $$HabitsTableTableManager
                 createdAt: createdAt,
                 pausedAt: pausedAt,
                 reminderMinutes: reminderMinutes,
+                daySlots: daySlots,
               ),
           withReferenceMapper: (p0) => p0
               .map(

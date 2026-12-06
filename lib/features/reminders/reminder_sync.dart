@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/providers.dart';
 import '../../data/settings.dart';
 import '../focus/focus_controller.dart';
+import 'reminder_actions.dart';
 import 'reminder_planner.dart';
 import 'reminder_service.dart';
 
@@ -28,7 +29,9 @@ class _ReminderSyncState extends ConsumerState<ReminderSync> with WidgetsBinding
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    final service = ref.read(reminderServiceProvider)..onOpen = widget.openRoute;
+    final service = ref.read(reminderServiceProvider)
+      ..onOpen = widget.openRoute
+      ..onAction = _onAction;
     if (ref.read(settingsProvider).notificationsEnabled) {
       service.launchRoute().then((r) {
         if (r != null) widget.openRoute(r);
@@ -45,7 +48,34 @@ class _ReminderSyncState extends ConsumerState<ReminderSync> with WidgetsBinding
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _schedule();
+    if (state == AppLifecycleState.resumed) _refreshFromBackground().whenComplete(_schedule);
+  }
+
+  /// Buttons on a notification may have changed data from the background
+  /// isolate (own DB connection, own preferences): reload both.
+  Future<void> _refreshFromBackground() async {
+    try {
+      await ref.read(sharedPreferencesProvider).reload();
+      final db = ref.read(databaseProvider);
+      db.markTablesUpdated([db.habitLogs, db.habits, db.tasks]);
+    } catch (_) {}
+  }
+
+  /// A notification button pressed while the app is open (iOS).
+  Future<void> _onAction(String actionId, String? payload) async {
+    final service = ref.read(reminderServiceProvider);
+    try {
+      final note = await ReminderActions.handle(
+        actionId: actionId,
+        payload: payload,
+        db: ref.read(databaseProvider),
+        prefs: ref.read(sharedPreferencesProvider),
+      );
+      if (note != null) await service.showFeedback(note);
+    } catch (e) {
+      debugPrint('Reminder action failed: $e');
+    }
+    _schedule();
   }
 
   void _schedule() {
@@ -64,9 +94,10 @@ class _ReminderSyncState extends ConsumerState<ReminderSync> with WidgetsBinding
       recurrings: ref.read(recurringsProvider).value ?? const [],
       focusEndsAt: ref.read(focusControllerProvider).endsAt,
       focusTitle: ref.read(focusControllerProvider).phase == FocusPhase.rest ? 'Hết giờ nghỉ' : 'Hết phiên tập trung',
+      snoozed: ReminderActions.loadSnoozed(ref.read(sharedPreferencesProvider), DateTime.now()),
     );
     try {
-      await ref.read(reminderServiceProvider).apply(plan);
+      await ref.read(reminderServiceProvider).apply(plan, sound: settings.reminderSound, snoozeMinutes: settings.snoozeMinutes);
     } catch (e) {
       debugPrint('Reminder scheduling failed: $e');
     }

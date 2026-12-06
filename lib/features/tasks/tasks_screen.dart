@@ -238,11 +238,11 @@ class _SwipeActions extends ConsumerWidget {
           await TaskActions.schedule(context, ref, task, allowClear: true);
           return false; // the row moves via the DB stream
         }
-        return true;
+        return TaskActions.confirmDelete(context, task);
       },
       onDismissed: (_) {
         onDeleted();
-        TaskActions.delete(context, ref, task, onUndo: onRestored);
+        TaskActions.delete(context, ref, task, onUndo: onRestored, confirmed: true);
       },
       child: child,
     );

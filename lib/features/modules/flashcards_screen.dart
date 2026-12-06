@@ -2,9 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/navigation.dart';
+
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/widgets/primitives.dart';
 import '../../core/widgets/responsive.dart';
 import '../../data/db/database.dart';
@@ -115,8 +118,12 @@ class DeckScreen extends ConsumerWidget {
             if (card != null)
               TextButton(
                 onPressed: () async {
+                  final fb = ActionFeedback.of(context);
+                  final nav = Navigator.of(context);
+                  if (!await fb.confirm(title: 'Xoá thẻ này?', message: '"${card.front}"', confirmLabel: 'Xoá', destructive: true)) return;
+                  nav.pop(false);
                   await repo.deleteCard(card.id);
-                  if (context.mounted) Navigator.pop(context, false);
+                  fb.done('Đã xoá thẻ', icon: Icons.delete_outline_rounded);
                 },
                 child: const Text('Xoá'),
               ),
@@ -152,8 +159,18 @@ class DeckScreen extends ConsumerWidget {
                 final name = await _askText(context, 'Đổi tên bộ thẻ', initial: deck?.name ?? '');
                 if (name != null && name.isNotEmpty) await repo.renameDeck(id, name);
               } else {
+                final fb = ActionFeedback.of(context);
+                final router = GoRouter.of(context);
+                final ok = await fb.confirm(
+                  title: 'Xoá bộ thẻ?',
+                  message: '"${deck?.name ?? ''}" và toàn bộ thẻ trong bộ sẽ bị xoá vĩnh viễn',
+                  confirmLabel: 'Xoá',
+                  destructive: true,
+                );
+                if (!ok) return;
+                router.popOr('/m/flashcards');
                 await repo.deleteDeck(id);
-                if (context.mounted) context.pop();
+                fb.done('Đã xoá bộ thẻ', detail: deck?.name, icon: Icons.delete_outline_rounded);
               }
             },
             itemBuilder: (_) => const [

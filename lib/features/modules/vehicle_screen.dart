@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
 import '../../core/utils/format.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/widgets/primitives.dart';
 import '../../core/widgets/responsive.dart';
 import '../../data/db/database.dart';
@@ -77,7 +78,7 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
         children: [
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final x in vehicles)
-              ChoiceChip(label: Text(x.name), selected: x.id == v?.id, onSelected: (_) => setState(() => _vehicleId = x.id)),
+              ChoicePill(label: x.name, selected: x.id == v?.id, onTap: () => setState(() => _vehicleId = x.id)),
             ActionChip(avatar: const Icon(Icons.add_rounded, size: 16), label: const Text('Xe'), onPressed: _addVehicle),
           ]),
           const SizedBox(height: 12),
@@ -123,20 +124,14 @@ class _VehicleScreenState extends ConsumerState<VehicleScreen> {
                         style: AppText.caption.copyWith(color: c.textMuted),
                       ),
                       trailing: Text(formatVnd(l.cost), style: AppText.label.copyWith(color: c.text)),
-                      onLongPress: () async {
-                        final ok = await showDialog<bool>(
-                          context: context,
-                          builder: (context) => AlertDialog(
-                            title: const Text('Xoá lần ghi này?'),
-                            content: const Text('Khoản chi đã ghi vào Tài chính cũng bị xoá.'),
-                            actions: [
-                              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Huỷ')),
-                              FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Xoá')),
-                            ],
-                          ),
-                        );
-                        if (ok == true) await ref.read(vehicleRepositoryProvider).deleteLog(l);
-                      },
+                      onLongPress: () => ActionFeedback.of(context).run(
+                        title: 'Xoá lần ghi này?',
+                        message: '${VehicleRepository.kindLabels[l.kind] ?? l.kind} · ${formatVnd(l.cost)}. Khoản chi đã ghi vào Tài chính cũng bị xoá.',
+                        confirmLabel: 'Xoá',
+                        destructive: true,
+                        action: () => ref.read(vehicleRepositoryProvider).deleteLog(l),
+                        doneMessage: 'Đã xoá',
+                      ),
                     ),
                 ]),
               ),

@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
 import '../../core/utils/format.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/widgets/primitives.dart';
 import '../../core/widgets/responsive.dart';
 import '../../data/phase3.dart';
@@ -146,7 +147,14 @@ class _GymScreenState extends ConsumerState<GymScreen> {
                     ),
                     PopupMenuButton<String>(
                       tooltip: 'Thêm',
-                      onSelected: (_) => repo.deleteWorkout(w.id),
+                      onSelected: (_) => ActionFeedback.of(context).run(
+                        title: 'Xoá buổi tập?',
+                        message: '${formatDayWithDate(w.day)} · ${w.sets.length} set',
+                        confirmLabel: 'Xoá',
+                        destructive: true,
+                        action: () => repo.deleteWorkout(w.id),
+                        doneMessage: 'Đã xoá buổi tập',
+                      ),
                       itemBuilder: (_) => const [PopupMenuItem(value: 'delete', child: Text('Xoá buổi tập'))],
                     ),
                   ]),
@@ -163,7 +171,14 @@ class _GymScreenState extends ConsumerState<GymScreen> {
                         IconButton(
                           tooltip: 'Xoá set',
                           visualDensity: VisualDensity.compact,
-                          onPressed: () => repo.deleteSet(s.id),
+                          onPressed: () => ActionFeedback.of(context).run(
+                            title: 'Xoá set này?',
+                            message: '${s.exercise} · ${s.reps} × ${_kg(s.weight)} kg',
+                            confirmLabel: 'Xoá',
+                            destructive: true,
+                            action: () => repo.deleteSet(s.id),
+                            doneMessage: 'Đã xoá set',
+                          ),
                           icon: Icon(Icons.close_rounded, size: 16, color: c.textMuted),
                         ),
                       ]),

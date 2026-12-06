@@ -2,10 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/navigation.dart';
+
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
 import '../../core/utils/format.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/widgets/primitives.dart';
 import '../../core/widgets/responsive.dart';
 import '../../data/db/database.dart';
@@ -131,11 +134,31 @@ class SplitGroupScreen extends ConsumerWidget {
           PopupMenuButton<String>(
             tooltip: 'Thêm',
             onSelected: (v) async {
+              final fb = ActionFeedback.of(context);
               if (v == 'archive') {
+                if (!g.archived &&
+                    !await fb.confirm(
+                      title: 'Lưu trữ nhóm?',
+                      message: '"${g.name}" sẽ chuyển xuống mục đã lưu trữ. Có thể mở lại sau.',
+                      confirmLabel: 'Lưu trữ',
+                      icon: Icons.inventory_2_outlined,
+                    )) {
+                  return;
+                }
                 await repo.setArchived(id, !g.archived);
+                fb.done(g.archived ? 'Đã mở lại nhóm' : 'Đã lưu trữ nhóm', detail: g.name);
               } else {
+                final router = GoRouter.of(context);
+                final ok = await fb.confirm(
+                  title: 'Xoá nhóm?',
+                  message: '"${g.name}" và tất cả các khoản trong nhóm sẽ bị xoá vĩnh viễn',
+                  confirmLabel: 'Xoá',
+                  destructive: true,
+                );
+                if (!ok) return;
+                router.popOr('/m/split');
                 await repo.deleteGroup(id);
-                if (context.mounted) context.pop();
+                fb.done('Đã xoá nhóm', detail: g.name, icon: Icons.delete_outline_rounded);
               }
             },
             itemBuilder: (_) => [
@@ -198,14 +221,22 @@ class SplitGroupScreen extends ConsumerWidget {
                     ),
                     subtitle: Text(formatVnd(t.amount), style: AppText.label.copyWith(color: c.text)),
                     trailing: TextButton(
-                      onPressed: () => repo.addExpense(
-                        groupId: id,
-                        title: '${t.from} trả ${t.to}',
-                        amount: t.amount,
-                        payer: t.from,
-                        participants: [t.to],
-                        day: today(),
-                        settlement: true,
+                      onPressed: () => ActionFeedback.of(context).run(
+                        title: 'Xác nhận đã trả?',
+                        message: '${t.from} trả ${t.to} ${formatVnd(t.amount)}',
+                        confirmLabel: 'Đã trả',
+                        icon: Icons.payments_outlined,
+                        action: () => repo.addExpense(
+                          groupId: id,
+                          title: '${t.from} trả ${t.to}',
+                          amount: t.amount,
+                          payer: t.from,
+                          participants: [t.to],
+                          day: today(),
+                          settlement: true,
+                        ),
+                        doneMessage: 'Đã ghi nhận trả tiền',
+                        detail: '${t.from} → ${t.to} · ${formatVnd(t.amount)}',
                       ),
                       child: const Text('Đã trả'),
                     ),
@@ -230,7 +261,15 @@ class SplitGroupScreen extends ConsumerWidget {
                       style: AppText.caption.copyWith(color: c.textMuted),
                     ),
                     trailing: Text(formatVnd(e.amount), style: AppText.label.copyWith(color: c.text)),
-                    onLongPress: () => repo.deleteExpense(e.id),
+                    onLongPress: () => ActionFeedback.of(context).run(
+                      title: 'Xoá khoản này?',
+                      message: '"${e.title}" · ${formatVnd(e.amount)}',
+                      confirmLabel: 'Xoá',
+                      destructive: true,
+                      action: () => repo.deleteExpense(e.id),
+                      doneMessage: 'Đã xoá',
+                      detail: e.title,
+                    ),
                   ),
               ]),
             ),
@@ -292,16 +331,17 @@ class _ExpenseSheetState extends ConsumerState<_ExpenseSheet> {
           const SizedBox(height: 12),
           Text('Ai trả', style: AppText.label.copyWith(color: c.textMuted)),
           Wrap(spacing: 6, children: [
-            for (final m in members) ChoiceChip(label: Text(m), selected: _payer == m, onSelected: (_) => setState(() => _payer = m)),
+            for (final m in members) ChoicePill(label: m, selected: _payer == m, onTap: () => setState(() => _payer = m)),
           ]),
           const SizedBox(height: 8),
           Text('Chia đều cho', style: AppText.label.copyWith(color: c.textMuted)),
           Wrap(spacing: 6, children: [
             for (final m in members)
-              FilterChip(
-                label: Text(m),
+              ChoicePill(
+                label: m,
                 selected: _who.contains(m),
-                onSelected: (on) => setState(() => on ? _who.add(m) : _who.remove(m)),
+                avatar: Icon(_who.contains(m) ? Icons.check_rounded : Icons.add_rounded, size: 16, color: _who.contains(m) ? context.colors.primary : context.colors.textMuted),
+                onTap: () => setState(() => _who.contains(m) ? _who.remove(m) : _who.add(m)),
               ),
           ]),
           if (_who.contains(SplitRepository.me))

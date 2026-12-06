@@ -24,7 +24,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 9);
+    await verifier.migrateAndValidate(db, 10);
 
     final rows = await db.select(db.tasks).get();
     expect(rows.single.title, 'Việc cũ');
@@ -49,7 +49,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 9);
+    await verifier.migrateAndValidate(db, 10);
     final h = await db.select(db.habits).getSingle();
     expect([h.name, h.target, h.unit, h.pausedAt], ['Uống nước', 8, 'ly', null]);
     expect(await db.select(db.habitLogs).get(), hasLength(1));
@@ -69,7 +69,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 9);
+    await verifier.migrateAndValidate(db, 10);
     final c = await db.select(db.categories).getSingle();
     expect([c.name, c.colorIndex], ['Ăn uống', null]);
     final t = await db.select(db.transactions).getSingle();
@@ -90,7 +90,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 9);
+    await verifier.migrateAndValidate(db, 10);
     final notes = await (db.select(db.notes)..orderBy([(n) => OrderingTerm.asc(n.id)])).get();
     expect(notes.map((n) => n.body), ['Ý tưởng app', 'Sách hay\nAtomic Habits']);
     expect(notes.first.createdAt, DateTime.fromMillisecondsSinceEpoch(1764633600 * 1000));
@@ -109,7 +109,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 9);
+    await verifier.migrateAndValidate(db, 10);
     final h = await db.select(db.habits).getSingle();
     expect([h.name, h.reminderMinutes], ['Đọc sách', null]);
     await (db.update(db.habits)..where((x) => x.id.equals(1))).write(const HabitsCompanion(reminderMinutes: Value(1200)));
@@ -127,7 +127,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 9);
+    await verifier.migrateAndValidate(db, 10);
     final t = await db.select(db.tasks).getSingle();
     expect([t.title, t.durationMinutes], ['Họp', null]);
     await db.into(db.goals).insert(GoalsCompanion.insert(title: 'G', kind: 'manual', target: 1, startDate: DateTime(2026)));
@@ -145,7 +145,7 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 9);
+    await verifier.migrateAndValidate(db, 10);
     expect((await db.select(db.goals).getSingle()).title, 'G');
     await db.into(db.books).insert(BooksCompanion.insert(title: 'Sách'));
     expect(await db.select(db.books).get(), hasLength(1));
@@ -159,16 +159,60 @@ void main() {
     await old.close();
 
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 9);
+    await verifier.migrateAndValidate(db, 10);
     final e = await db.select(db.events).getSingle();
     expect([e.title, e.externalId, e.deletedAt], ['Họp', null, null]);
+    await db.close();
+  });
+
+  test('v9 -> v10 adds habits.day_slots', () async {
+    final schema = await verifier.schemaAt(9);
+    final old = GeneratedHelper().databaseForVersion(schema.newConnection(), 9);
+    await old.customStatement("INSERT INTO habits (name, reminder_minutes) VALUES ('Uống nước', 480)");
+    await old.close();
+
+    final db = AppDatabase(executor: schema.newConnection());
+    await verifier.migrateAndValidate(db, 10);
+    final h = await db.select(db.habits).getSingle();
+    expect([h.name, h.reminderMinutes, h.daySlots], ['Uống nước', 480, null]);
+    await db.close();
+  });
+
+  test('heals a database marked v10 that lacks habits.day_slots', () async {
+    final schema = await verifier.schemaAt(9);
+    final old = GeneratedHelper().databaseForVersion(schema.newConnection(), 9);
+    await old.customStatement("INSERT INTO habits (name) VALUES ('Uống nước')");
+    await old.customStatement('PRAGMA user_version = 10'); // upgrade "done", column missing
+    await old.close();
+
+    final db = AppDatabase(executor: schema.newConnection());
+    await db.into(db.habits).insert(HabitsCompanion.insert(name: 'Thiền', daySlots: const Value('at:420')));
+    final rows = await db.select(db.habits).get();
+    expect(rows.map((h) => (h.name, h.daySlots)), [('Uống nước', null), ('Thiền', 'at:420')]);
+    await db.close();
+  });
+
+  test('v9 -> v10 after healSchema already added the column does not fail', () async {
+    // On web, a page with new code can attach to the worker's open v9 DB and
+    // heal it (column added, user_version still 9). The real upgrade runs
+    // later, when the worker reopens the DB.
+    final schema = await verifier.schemaAt(9);
+    final old = GeneratedHelper().databaseForVersion(schema.newConnection(), 9);
+    await old.customStatement("INSERT INTO habits (name) VALUES ('Uống nước')");
+    await old.customStatement('ALTER TABLE habits ADD COLUMN "day_slots" TEXT NULL');
+    await old.customStatement("UPDATE habits SET day_slots = 'at:420'");
+    await old.close();
+
+    final db = AppDatabase(executor: schema.newConnection());
+    await verifier.migrateAndValidate(db, 10);
+    expect((await db.select(db.habits).getSingle()).daySlots, 'at:420');
     await db.close();
   });
 
   test('v1 -> latest in one go', () async {
     final schema = await verifier.schemaAt(1);
     final db = AppDatabase(executor: schema.newConnection());
-    await verifier.migrateAndValidate(db, 9);
+    await verifier.migrateAndValidate(db, 10);
     await db.close();
   });
 }

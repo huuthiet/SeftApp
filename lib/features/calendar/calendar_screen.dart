@@ -7,6 +7,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
 import '../../core/utils/format.dart';
+import '../../core/utils/keep_value.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/widgets/primitives.dart';
 import '../../data/calendar.dart';
 import '../../data/models.dart';
@@ -57,7 +59,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final range = _range;
-    final events = ref.watch(eventsProvider(range)).value ?? const <CalendarEvent>[];
+    final events = ref.watchKeep(eventsProvider(range), #events) ?? const <CalendarEvent>[];
     final tasks = ref.watch(tasksProvider).value ?? const <Task>[];
     final recurrings = ref.watch(recurringsProvider).value ?? const <Recurring>[];
     List<CalendarItem> itemsOn(DateTime d) => CalendarItems.forDay(d, events: events, tasks: tasks, recurrings: recurrings);
@@ -704,8 +706,13 @@ class _EventSheetState extends ConsumerState<_EventSheet> {
                 IconButton(
                   tooltip: 'Xoá',
                   onPressed: () async {
-                    await ref.read(eventRepositoryProvider).delete(widget.event!.id);
-                    if (context.mounted) Navigator.pop(context);
+                    final fb = ActionFeedback.of(context);
+                    final nav = Navigator.of(context);
+                    final e = widget.event!;
+                    if (!await fb.confirm(title: 'Xoá sự kiện?', message: '"${e.title}"', confirmLabel: 'Xoá', destructive: true)) return;
+                    nav.pop();
+                    await ref.read(eventRepositoryProvider).delete(e.id);
+                    fb.done('Đã xoá sự kiện', detail: e.title, icon: Icons.delete_outline_rounded);
                   },
                   icon: Icon(Icons.delete_outline_rounded, color: c.danger),
                 ),

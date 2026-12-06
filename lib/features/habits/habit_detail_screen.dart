@@ -2,7 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/navigation.dart';
+
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/primitives.dart';
@@ -30,7 +33,6 @@ class _HabitDetailScreenState extends ConsumerState<HabitDetailScreen> {
     final c = context.colors;
     final habits = ref.watch(habitsProvider);
     final habit = (habits.value ?? const <Habit>[]).where((h) => h.id == widget.id).firstOrNull;
-    final repo = ref.read(habitRepositoryProvider);
 
     if (habit == null) {
       return Scaffold(
@@ -48,7 +50,7 @@ class _HabitDetailScreenState extends ConsumerState<HabitDetailScreen> {
         .toList();
     final kindLabel = switch (habit.kind) {
       HabitKind.check => 'Có / không',
-      HabitKind.count => '${habit.target} ${habit.unit} mỗi lần',
+      HabitKind.count => '${habit.target} ${habit.unit}/ngày',
       HabitKind.duration => '${habit.target} phút',
     };
 
@@ -80,14 +82,17 @@ class _HabitDetailScreenState extends ConsumerState<HabitDetailScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(habit.name, style: AppText.title.copyWith(color: c.text)),
-                Text('${habit.schedule.label()} · $kindLabel', style: AppText.label.copyWith(color: c.textMuted)),
+                Text(
+                  [habit.schedule.label(), if (!habit.slots.isOnce) habit.slots.label(), kindLabel].join(' · '),
+                  style: AppText.label.copyWith(color: c.textMuted),
+                ),
               ]),
             ),
             if (habit.active)
               HabitCheckButton(
                 done: habit.doneToday,
                 progress: habit.kind == HabitKind.check ? 0 : habit.value / habit.target,
-                onTap: () => HabitActions.tap(ref, habit),
+                onTap: () => HabitActions.tap(context, ref, habit),
                 onLongPress: () => HabitActions.openLog(context, habit),
               ),
           ]),
@@ -108,7 +113,7 @@ class _HabitDetailScreenState extends ConsumerState<HabitDetailScreen> {
                   ),
                 ),
                 TextButton(
-                  onPressed: () => habit.archived ? repo.setArchived(habit.id, false) : repo.resume(habit.id),
+                  onPressed: () => _menu(context, habit, habit.archived ? 'unarchive' : 'resume'),
                   child: Text(habit.archived ? 'Khôi phục' : 'Tiếp tục'),
                 ),
               ]),
@@ -164,35 +169,50 @@ class _HabitDetailScreenState extends ConsumerState<HabitDetailScreen> {
 
   Future<void> _menu(BuildContext context, Habit habit, String action) async {
     final repo = ref.read(habitRepositoryProvider);
+    final fb = ActionFeedback.of(context);
+    final name = '"${habit.name}"';
     switch (action) {
       case 'pause':
+        if (!await fb.confirm(
+          title: 'Tạm dừng thói quen?',
+          message: '$name sẽ không nhắc và không tính lỡ cho đến khi tiếp tục. Chuỗi được giữ.',
+          confirmLabel: 'Tạm dừng',
+          icon: Icons.pause_circle_outline_rounded,
+        )) {
+          return;
+        }
         await repo.pause(habit.id);
+        fb.done('Đã tạm dừng', detail: habit.name, icon: Icons.pause_rounded, onUndo: () => repo.resume(habit.id));
       case 'resume':
         await repo.resume(habit.id);
+        fb.done('Đã tiếp tục', detail: habit.name, icon: Icons.play_arrow_rounded);
       case 'archive':
+        if (!await fb.confirm(
+          title: 'Lưu trữ thói quen?',
+          message: '$name sẽ ẩn khỏi danh sách, lịch sử được giữ. Có thể khôi phục sau.',
+          confirmLabel: 'Lưu trữ',
+          icon: Icons.inventory_2_outlined,
+        )) {
+          return;
+        }
         await repo.setArchived(habit.id, true);
+        fb.done('Đã lưu trữ', detail: habit.name, icon: Icons.inventory_2_outlined, onUndo: () => repo.setArchived(habit.id, false));
       case 'unarchive':
         await repo.setArchived(habit.id, false);
+        fb.done('Đã khôi phục', detail: habit.name, icon: Icons.unarchive_outlined);
       case 'delete':
         final router = GoRouter.of(context);
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Xoá thói quen?'),
-            content: Text('"${habit.name}" và toàn bộ lịch sử ${habit.totalDone} lần hoàn thành sẽ bị xoá vĩnh viễn. '
-                'Nếu chỉ muốn ẩn đi, hãy chọn Lưu trữ.'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Huỷ')),
-              TextButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text('Xoá', style: TextStyle(color: context.colors.danger)),
-              ),
-            ],
-          ),
+        final ok = await fb.confirm(
+          title: 'Xoá thói quen?',
+          message: '$name và toàn bộ lịch sử ${habit.totalDone} lần hoàn thành sẽ bị xoá vĩnh viễn. '
+              'Nếu chỉ muốn ẩn đi, hãy chọn Lưu trữ.',
+          confirmLabel: 'Xoá',
+          destructive: true,
         );
-        if (ok != true) return;
+        if (!ok) return;
+        router.popOr('/habits');
         await repo.delete(habit.id);
-        if (router.canPop()) router.pop();
+        fb.done('Đã xoá', detail: habit.name, icon: Icons.delete_outline_rounded);
     }
   }
 }

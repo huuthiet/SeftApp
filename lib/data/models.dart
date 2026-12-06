@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'habit_schedule.dart';
+import 'habit_slots.dart';
 import 'icon_registry.dart';
 import 'note_text.dart';
 
 export 'habit_schedule.dart';
+export 'habit_slots.dart';
 
 /// UI-facing domain models. Repositories map DB rows into these.
 
@@ -67,6 +69,7 @@ class Task {
 
   bool get done => completedAt != null;
   bool get recurring => recurrence != null;
+  bool get isSubtask => parentId != null;
   int get subtasksDone => subtasks.where((s) => s.done).length;
 
   bool isOverdue(DateTime now) {
@@ -116,6 +119,7 @@ class Habit {
     this.pausedAt,
     this.archived = false,
     this.reminderMinutes,
+    this.slots = const DaySlots.once(),
     this.weekDone = 0,
     this.rate = 0,
     this.totalDone = 0,
@@ -132,8 +136,12 @@ class Habit {
   final DateTime? pausedAt;
   final bool archived;
 
-  /// Daily reminder, minutes after midnight; null = no reminder.
+  /// Daily reminder, minutes after midnight; null = no reminder. Only used
+  /// when [slots] is "once a day".
   final int? reminderMinutes;
+
+  /// Times within the day (each slot = one time towards [target]).
+  final DaySlots slots;
 
   /// Done days this week (for "N times per week").
   final int weekDone;
@@ -146,8 +154,8 @@ class Habit {
   bool get paused => pausedAt != null;
   bool get active => !paused && !archived;
 
-  /// "ngày" or "tuần" depending on the schedule.
-  String get streakUnit => schedule.isWeekly ? 'tuần' : 'ngày';
+  /// "ngày", "tuần" or "lần" (custom interval) depending on the schedule.
+  String get streakUnit => schedule.isWeekly ? 'tuần' : (schedule.isInterval ? 'lần' : 'ngày');
 
   /// Logs keyed by local-midnight day.
   final Map<DateTime, HabitLogEntry> logs;

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/primitives.dart';
@@ -26,9 +27,12 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     final c = context.colors;
     final month = startOfMonthNow();
     final cats = (ref.watch(categoriesProvider).value ?? const <TxnCategory>[]).where((x) => x.isIncome == _income).toList();
-    final spent = {
-      for (final t in ref.watch(categoryTotalsProvider((month, _income))).value ?? const <CategoryTotal>[]) t.categoryId: t.total,
-    };
+    // Watch both tabs so switching Chi tiêu / Thu nhập never shows "0đ"
+    // for a frame while the other tab's totals load.
+    final totals = [
+      for (final income in [false, true]) ref.watch(categoryTotalsProvider((month, income))).value ?? const <CategoryTotal>[],
+    ];
+    final spent = {for (final t in totals[_income ? 1 : 0]) t.categoryId: t.total};
     final totalBudget = cats.fold<int>(0, (s, x) => s + (x.monthlyBudget ?? 0));
 
     return Scaffold(
@@ -43,16 +47,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
         children: [
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final (v, label) in const [(false, 'Chi tiêu'), (true, 'Thu nhập')])
-              ChoiceChip(
-                label: Text(label),
-                selected: _income == v,
-                showCheckmark: false,
-                labelStyle: AppText.label.copyWith(color: _income == v ? c.surface : c.text),
-                selectedColor: c.text,
-                backgroundColor: c.surface,
-                side: BorderSide.none,
-                onSelected: (_) => setState(() => _income = v),
-              ),
+              ChoicePill(label: label, strong: true, selected: _income == v, onTap: () => setState(() => _income = v)),
           ]),
           if (!_income) ...[
             const SizedBox(height: 12),
@@ -221,20 +216,17 @@ class _CategorySheetState extends ConsumerState<CategorySheet> {
             TextButton(
               onPressed: () async {
                 final nav = Navigator.of(context);
-                final ok = await showDialog<bool>(
-                  context: context,
-                  builder: (context) => AlertDialog(
-                    title: const Text('Xoá danh mục?'),
-                    content: Text('Các giao dịch thuộc "${cat.name}" sẽ chuyển thành "Chưa phân loại".'),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Huỷ')),
-                      TextButton(onPressed: () => Navigator.pop(context, true), child: Text('Xoá', style: TextStyle(color: c.danger))),
-                    ],
-                  ),
+                final fb = ActionFeedback.of(context);
+                final ok = await fb.confirm(
+                  title: 'Xoá danh mục?',
+                  message: 'Các giao dịch thuộc "${cat.name}" sẽ chuyển thành "Chưa phân loại".',
+                  confirmLabel: 'Xoá',
+                  destructive: true,
                 );
-                if (ok != true) return;
-                await repo.deleteCategory(cat.id);
+                if (!ok) return;
                 nav.pop();
+                await repo.deleteCategory(cat.id);
+                fb.done('Đã xoá', detail: cat.name, icon: Icons.delete_outline_rounded);
               },
               child: Text('Xoá danh mục', style: TextStyle(color: c.danger)),
             ),

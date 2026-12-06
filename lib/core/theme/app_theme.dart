@@ -50,7 +50,9 @@ abstract final class AppTheme {
       textTheme: textTheme,
       extensions: [c],
       dividerColor: c.border,
-      splashFactory: InkSparkle.splashFactory,
+      // Soft ripple everywhere. InkSparkle (shader, grainy) flashed on taps,
+      // especially on web / dark mode where its shader compiles on first use.
+      splashFactory: InkRipple.splashFactory,
       appBarTheme: AppBarTheme(
         backgroundColor: c.bg,
         foregroundColor: c.text,

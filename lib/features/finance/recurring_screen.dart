@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/widgets/responsive.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
 import '../../core/utils/format.dart';
@@ -117,12 +118,28 @@ class _RecurringRow extends ConsumerWidget {
             icon: Icon(Icons.more_vert_rounded, color: c.textMuted),
             onSelected: (v) async {
               final repo = ref.read(financeRepositoryProvider);
-              final messenger = ScaffoldMessenger.of(context);
+              final fb = ActionFeedback.of(context);
+              final money = formatVnd(item.amount.abs());
               if (v == 'pay') {
+                final ok = await fb.confirm(
+                  title: item.isIncome ? 'Ghi đã nhận?' : 'Ghi đã trả?',
+                  message: '${item.isIncome ? 'Ghi thu' : 'Ghi chi'} $money cho "${item.name}" và dời hạn sang kỳ sau',
+                  confirmLabel: item.isIncome ? 'Đã nhận' : 'Trả',
+                  icon: Icons.payments_outlined,
+                );
+                if (!ok) return;
                 await repo.payBill(item.id);
-                messenger.showSnackBar(SnackBar(content: Text('Đã ghi ${formatVnd(item.amount.abs())} cho "${item.name}"')));
+                fb.done(item.isIncome ? 'Đã ghi nhận' : 'Đã trả', detail: '$money · ${item.name}');
               } else {
+                final ok = await fb.confirm(
+                  title: 'Bỏ qua kỳ này?',
+                  message: '"${item.name}" sẽ dời sang kỳ sau mà không ghi giao dịch',
+                  confirmLabel: 'Bỏ qua',
+                  icon: Icons.redo_rounded,
+                );
+                if (!ok) return;
                 await repo.skipOccurrence(item.id);
+                fb.done('Đã bỏ qua kỳ này', detail: item.name, icon: Icons.redo_rounded);
               }
             },
             itemBuilder: (_) => [
@@ -179,11 +196,10 @@ class _RecurringSheetState extends ConsumerState<_RecurringSheet> {
           const SizedBox(height: 14),
           Row(children: [
             for (final (v, label) in const [(false, 'Khoản chi'), (true, 'Khoản thu')]) ...[
-              ChoiceChip(
-                label: Text(label),
+              ChoicePill(
+                label: label,
                 selected: _income == v,
-                showCheckmark: false,
-                onSelected: (_) => setState(() {
+                onTap: () => setState(() {
                   if (_income != v) _categoryId = null;
                   _income = v;
                 }),
@@ -203,7 +219,7 @@ class _RecurringSheetState extends ConsumerState<_RecurringSheet> {
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             for (final f in RecurringFrequency.values)
-              ChoiceChip(label: Text(_freqLabel[f]!), selected: _freq == f, showCheckmark: false, onSelected: (_) => setState(() => _freq = f)),
+              ChoicePill(label: _freqLabel[f]!, selected: _freq == f, onTap: () => setState(() => _freq = f)),
           ]),
           const SizedBox(height: 8),
           ListTile(
@@ -291,8 +307,17 @@ class _RecurringSheetState extends ConsumerState<_RecurringSheet> {
             TextButton(
               onPressed: () async {
                 final nav = Navigator.of(context);
-                await repo.deleteRecurring(r.id);
+                final fb = ActionFeedback.of(context);
+                final ok = await fb.confirm(
+                  title: 'Xoá khoản định kỳ?',
+                  message: '"${r.name}" — các giao dịch đã ghi vẫn giữ nguyên',
+                  confirmLabel: 'Xoá',
+                  destructive: true,
+                );
+                if (!ok) return;
                 nav.pop();
+                await repo.deleteRecurring(r.id);
+                fb.done('Đã xoá', detail: r.name, icon: Icons.delete_outline_rounded);
               },
               child: Text('Xoá khoản này', style: TextStyle(color: c.danger)),
             ),

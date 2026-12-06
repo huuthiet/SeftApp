@@ -188,6 +188,20 @@ String habitSubtitle(Habit h) {
   if (h.paused) return 'Đang tạm dừng';
   if (h.schedule.isWeekly) parts.add('${h.weekDone}/${h.schedule.times} tuần này');
   if (h.kind != HabitKind.check) parts.add('${h.value}/${h.target} ${h.unit}');
+  final now = DateTime.now();
+  if (h.schedule.isInterval && !h.schedule.isScheduled(now)) {
+    final next = h.schedule.nextOn(now);
+    if (next != null) parts.add('lần tới ${formatDayLabel(next)}');
+  } else if (!h.slots.isOnce && !h.doneToday) {
+    // Next slot not yet covered by today's progress.
+    final mins = now.hour * 60 + now.minute;
+    for (final (k, m) in h.slots.minutes.indexed) {
+      if (h.value < h.slots.expectedBy(k, h.target)) {
+        parts.add(m <= mins ? 'trễ mốc ${DaySlots.hm(m)}' : 'mốc tới ${DaySlots.hm(m)}');
+        break;
+      }
+    }
+  }
   if (h.skipNote != null) parts.add(h.skipNote!);
   return parts.join(' · ');
 }

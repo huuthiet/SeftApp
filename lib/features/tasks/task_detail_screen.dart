@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/navigation.dart';
+
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
@@ -12,6 +14,7 @@ import '../../core/widgets/primitives.dart';
 import '../../data/models.dart';
 import '../../data/phase3.dart';
 import '../../data/providers.dart';
+import '../reminders/reminder_prompt.dart';
 import '../../data/recurrence.dart';
 import '../../data/repositories/task_repository.dart';
 import 'schedule_sheet.dart';
@@ -101,10 +104,13 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
             icon: Icon(Icons.delete_outline_rounded, color: c.danger),
             onPressed: () async {
               final router = GoRouter.of(context);
+              if (!await TaskActions.confirmDelete(context, task)) return;
               _debounce?.cancel();
               _latest = null; // don't re-save text of a deleted task
-              await TaskActions.delete(context, ref, task);
-              if (router.canPop()) router.pop();
+              if (!context.mounted) return;
+              // Close the page first: the "done" popup then sits on the list.
+              router.popOr('/tasks');
+              await TaskActions.delete(context, ref, task, confirmed: true);
             },
           ),
         ],
@@ -197,6 +203,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                     if (t == null) return;
                     final d = task.due!;
                     await repo.setDue(task.id, DateTime(d.year, d.month, d.day, t.hour, t.minute), hasTime: true);
+                    if (context.mounted) await ReminderPrompt.offer(context, ref, what: task.title);
                   },
                 ),
               _SettingRow(
@@ -263,7 +270,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
             child: Column(children: [
               for (final s in task.subtasks)
                 Row(children: [
-                  AppCheckbox(value: s.done, onChanged: (_) => repo.toggleDone(s.id)),
+                  AppCheckbox(value: s.done, onChanged: (_) => TaskActions.toggle(context, ref, s)),
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
@@ -277,7 +284,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                   IconButton(
                     tooltip: 'Xoá việc con',
                     icon: Icon(Icons.close_rounded, size: 18, color: c.textMuted),
-                    onPressed: () => repo.delete(s.id),
+                    onPressed: () => TaskActions.delete(context, ref, s),
                   ),
                 ]),
               Row(children: [

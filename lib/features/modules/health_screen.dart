@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
 import '../../core/utils/format.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/widgets/primitives.dart';
 import '../../core/widgets/responsive.dart';
 import '../../data/db/database.dart';
@@ -135,7 +136,14 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                       Text('${_num(e.value)} ${m.unit}', style: AppText.bodyMedium.copyWith(color: c.text)),
                       IconButton(
                         tooltip: 'Xoá',
-                        onPressed: () => ref.read(healthRepositoryProvider).delete(e.id),
+                        onPressed: () => ActionFeedback.of(context).run(
+                          title: 'Xoá số đo này?',
+                          message: '${formatDayWithDate(e.day)} · ${_num(e.value)} ${m.unit}',
+                          confirmLabel: 'Xoá',
+                          destructive: true,
+                          action: () => ref.read(healthRepositoryProvider).delete(e.id),
+                          doneMessage: 'Đã xoá',
+                        ),
                         icon: Icon(Icons.close_rounded, size: 18, color: c.textMuted),
                       ),
                     ]),

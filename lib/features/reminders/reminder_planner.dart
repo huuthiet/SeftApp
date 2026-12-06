@@ -11,8 +11,19 @@ import '../../data/settings.dart';
 
 enum ReminderChannel { tasks, habits, bills, review }
 
+/// What the "done" button on a notification does (none: no buttons).
+enum ReminderAction { none, habit, task }
+
 class PlannedReminder {
-  const PlannedReminder({required this.at, required this.channel, required this.title, required this.body, required this.route});
+  const PlannedReminder({
+    required this.at,
+    required this.channel,
+    required this.title,
+    required this.body,
+    required this.route,
+    this.action = ReminderAction.none,
+    this.doneLabel,
+  });
   final DateTime at;
   final ReminderChannel channel;
   final String title;
@@ -21,13 +32,61 @@ class PlannedReminder {
   /// go_router location opened when the notification is tapped.
   final String route;
 
+  /// Buttons shown on the notification: [doneLabel] ("✓ Đã xong", "+1 cốc")
+  /// and "Để sau". Handled in the background, without opening the app.
+  final ReminderAction action;
+  final String? doneLabel;
+
+  /// Id of the habit / task in [route] ("/habit/5" → 5).
+  int? get entityId => int.tryParse(route.split('/').last.split('?').first);
+
+  Map<String, Object?> toJson() => {
+        'at': at.toIso8601String(),
+        'channel': channel.name,
+        'title': title,
+        'body': body,
+        'route': route,
+        'action': action.name,
+        'doneLabel': doneLabel,
+      };
+
+  static PlannedReminder? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final at = DateTime.tryParse('${j['at']}');
+    final channel = ReminderChannel.values.where((c) => c.name == j['channel']).firstOrNull;
+    if (at == null || channel == null || j['title'] is! String || j['route'] is! String) return null;
+    return PlannedReminder(
+      at: at,
+      channel: channel,
+      title: j['title'] as String,
+      body: j['body'] as String? ?? '',
+      route: j['route'] as String,
+      action: ReminderAction.values.where((a) => a.name == j['action']).firstOrNull ?? ReminderAction.none,
+      doneLabel: j['doneLabel'] as String?,
+    );
+  }
+
   @override
-  String toString() => '${at.toIso8601String()} [$channel] $title — $body';
+  String toString() => '${at.toIso8601String()} [$channel] $title — $body${doneLabel == null ? '' : ' [$doneLabel]'}';
+}
+
+/// What "done" from a habit reminder logs: [step] more (null = the whole
+/// day's target) and the button label.
+({int? step, String label}) habitQuickDone(Habit h) {
+  if (!h.slots.isOnce && h.slots.count > 0) {
+    final step = (h.target / h.slots.count).ceil().clamp(1, h.target);
+    return (step: step, label: h.kind == HabitKind.check || h.unit == 'lần' ? '✓ Xong lần này' : '✓ +$step ${h.unit}');
+  }
+  if (h.kind == HabitKind.count && h.target > 1) return (step: 1, label: '✓ +1 ${h.unit}');
+  return (step: null, label: '✓ Đã xong');
 }
 
 abstract final class ReminderPlanner {
   /// iOS keeps at most 64 pending notifications; stay below.
   static const maxPending = 60;
+
+  /// Days ahead planned for habits done several times a day.
+  static const slotDays = 2;
 
   static List<PlannedReminder> plan({
     required DateTime now,
@@ -38,6 +97,7 @@ abstract final class ReminderPlanner {
     int days = 7,
     DateTime? focusEndsAt,
     String focusTitle = 'Hết phiên tập trung',
+    List<PlannedReminder> snoozed = const [],
   }) {
     if (!settings.notificationsEnabled) return const [];
     final t0 = dayOf(now);
@@ -57,6 +117,8 @@ abstract final class ReminderPlanner {
           title: t.title,
           body: settings.taskLeadMinutes == 0 ? 'Đến giờ · ${formatTime(t.due!)}' : 'Lúc ${formatTime(t.due!)} (còn ${settings.taskLeadMinutes} phút)',
           route: '/task/${t.id}',
+          action: ReminderAction.task,
+          doneLabel: '✓ Hoàn thành',
         ));
       }
     }
@@ -83,7 +145,34 @@ abstract final class ReminderPlanner {
 
     // Habits at their own time, skipped when done / skipped / not expected.
     if (settings.habitReminders) {
-      for (final h in habits.where((h) => h.active && h.reminderMinutes != null)) {
+      // Several times a day: one reminder per slot, quiet once that slot's
+      // share is done. Only today and tomorrow (re-planned on every change and
+      // app start) so they don't eat the notification budget.
+      for (final h in habits.where((h) => h.active && !h.slots.isOnce && h.slots.remind)) {
+        final slots = h.slots.minutes;
+        for (var i = 0; i < days && i < slotDays; i++) {
+          final day = addDays(t0, i);
+          if (!h.schedule.showOn(day) || day.isBefore(dayOf(h.createdAt))) continue;
+          final log = h.logs[day];
+          if (log != null && (log.skipped || log.value >= h.target)) continue;
+          if (h.schedule.isWeekly && startOfWeek(day) == startOfWeek(t0) && h.weekDone >= h.schedule.times) continue;
+          final value = log?.value ?? 0;
+          for (final (k, m) in slots.indexed) {
+            final when = at(day, m);
+            if (!when.isAfter(now) || value >= h.slots.expectedBy(k, h.target)) continue;
+            out.add(PlannedReminder(
+              at: when,
+              channel: ReminderChannel.habits,
+              title: h.name,
+              body: 'Lần ${k + 1}/${slots.length} · ${DaySlots.hm(m)}${value > 0 ? ' · đã làm $value/${h.target} ${h.unit}' : ''}',
+              route: '/habit/${h.id}',
+              action: ReminderAction.habit,
+              doneLabel: habitQuickDone(h).label,
+            ));
+          }
+        }
+      }
+      for (final h in habits.where((h) => h.active && h.slots.isOnce && h.reminderMinutes != null)) {
         for (var i = 0; i < days; i++) {
           final day = addDays(t0, i);
           final when = at(day, h.reminderMinutes!);
@@ -100,6 +189,8 @@ abstract final class ReminderPlanner {
             title: h.name,
             body: h.streak > 0 && i == 0 ? 'Giữ chuỗi ${h.streak} ${h.streakUnit}$progress' : 'Đến giờ rồi$progress',
             route: '/habit/${h.id}',
+            action: ReminderAction.habit,
+            doneLabel: habitQuickDone(h).label,
           ));
         }
       }
@@ -152,6 +243,22 @@ abstract final class ReminderPlanner {
           ));
         }
       }
+    }
+
+    // "Để sau": asked again later, unless done in the meantime.
+    for (final p in snoozed) {
+      if (!p.at.isAfter(now)) continue;
+      final id = p.entityId;
+      if (p.action == ReminderAction.task) {
+        final t = tasks.where((t) => t.id == id).firstOrNull;
+        if (t == null || t.done || !settings.taskReminders) continue;
+      } else if (p.action == ReminderAction.habit) {
+        final h = habits.where((h) => h.id == id).firstOrNull;
+        if (h == null || !h.active || !settings.habitReminders) continue;
+        final log = h.logs[dayOf(p.at)];
+        if (log != null && (log.skipped || log.value >= h.target)) continue;
+      }
+      out.add(p);
     }
 
     out.sort((a, b) => a.at.compareTo(b.at));

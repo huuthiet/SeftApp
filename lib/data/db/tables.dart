@@ -66,7 +66,7 @@ class Habits extends Table {
   TextColumn get unit => text().withDefault(const Constant(''))();
 
   /// Schedule, see `HabitSchedule`: null = every day, "weekdays:1,3,5",
-  /// "weekly:3" (3 times per week).
+  /// "weekly:3" (3 times per week), "every:2:d:2026-12-03" (every 2 days).
   TextColumn get schedule => text().nullable()();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   BoolColumn get archived => boolean().withDefault(const Constant(false))();
@@ -78,6 +78,10 @@ class Habits extends Table {
 
   /// Daily reminder time in minutes after midnight (schema v6); null = none.
   IntColumn get reminderMinutes => integer().nullable()();
+
+  /// Times within the day (schema v10), see `DaySlots`: null = once a day,
+  /// "every:120:480-1320", "at:420,720,1260".
+  TextColumn get daySlots => text().nullable()();
 }
 
 @DataClassName('HabitLogRow')

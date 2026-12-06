@@ -25,7 +25,10 @@ class AppSettings {
     this.billDaysBefore = 1,
     this.billMinutes = 9 * 60,
     this.reviewReminder = true,
+    this.reminderSound = true,
+    this.snoozeMinutes = 10,
     this.gamification = true,
+    this.confirmActions = true,
     this.modules = const {},
     this.focusMinutes = 25,
     this.breakMinutes = 5,
@@ -58,8 +61,17 @@ class AppSettings {
   /// Sunday 20:00 (weekly) and last day of the month 20:00 (monthly).
   final bool reviewReminder;
 
+  /// Reminders ring and vibrate (off: they still pop up, silently).
+  final bool reminderSound;
+
+  /// "Để sau" button on a reminder: ask again after this many minutes.
+  final int snoozeMinutes;
+
   /// XP, levels and badges (can be turned off).
   final bool gamification;
+
+  /// Ask before delete / complete / pay, then show a "done" popup.
+  final bool confirmActions;
 
   /// Enabled optional modules, see `AppModule`.
   final Set<String> modules;
@@ -99,7 +111,10 @@ class AppSettings {
     int? billDaysBefore,
     int? billMinutes,
     bool? reviewReminder,
+    bool? reminderSound,
+    int? snoozeMinutes,
     bool? gamification,
+    bool? confirmActions,
     Set<String>? modules,
     int? focusMinutes,
     int? breakMinutes,
@@ -118,7 +133,10 @@ class AppSettings {
         billDaysBefore: billDaysBefore ?? this.billDaysBefore,
         billMinutes: billMinutes ?? this.billMinutes,
         reviewReminder: reviewReminder ?? this.reviewReminder,
+        reminderSound: reminderSound ?? this.reminderSound,
+        snoozeMinutes: snoozeMinutes ?? this.snoozeMinutes,
         gamification: gamification ?? this.gamification,
+        confirmActions: confirmActions ?? this.confirmActions,
         modules: modules ?? this.modules,
         focusMinutes: focusMinutes ?? this.focusMinutes,
         breakMinutes: breakMinutes ?? this.breakMinutes,
@@ -143,7 +161,10 @@ class AppSettings {
       billDaysBefore: billDaysBefore,
       billMinutes: billMinutes,
       reviewReminder: reviewReminder,
+      reminderSound: reminderSound,
+      snoozeMinutes: snoozeMinutes,
       gamification: gamification,
+      confirmActions: confirmActions,
       modules: modules,
       focusMinutes: focusMinutes,
       breakMinutes: breakMinutes,
@@ -172,7 +193,10 @@ class AppSettings {
         'billDaysBefore': billDaysBefore,
         'billMinutes': billMinutes,
         'reviewReminder': reviewReminder,
+        'reminderSound': reminderSound,
+        'snoozeMinutes': snoozeMinutes,
         'gamification': gamification,
+        'confirmActions': confirmActions,
         'modules': modules.toList()..sort(),
         'focusMinutes': focusMinutes,
         'breakMinutes': breakMinutes,
@@ -198,7 +222,10 @@ class AppSettings {
       billDaysBefore: v('billDaysBefore', d.billDaysBefore),
       billMinutes: v('billMinutes', d.billMinutes),
       reviewReminder: v('reviewReminder', d.reviewReminder),
+      reminderSound: v('reminderSound', d.reminderSound),
+      snoozeMinutes: v('snoozeMinutes', d.snoozeMinutes),
       gamification: v('gamification', d.gamification),
+      confirmActions: v('confirmActions', d.confirmActions),
       modules: j['modules'] is List ? (j['modules'] as List).whereType<String>().toSet() : d.modules,
       focusMinutes: v('focusMinutes', d.focusMinutes),
       breakMinutes: v('breakMinutes', d.breakMinutes),
@@ -214,9 +241,10 @@ class AppSettings {
 class SettingsNotifier extends Notifier<AppSettings> {
   static const _key = 'settings.v1';
 
-  @override
-  AppSettings build() {
-    final raw = ref.watch(sharedPreferencesProvider).getString(_key);
+  /// Reads the stored settings (also used by the notification-action
+  /// background isolate, which has no Riverpod scope).
+  static AppSettings load(SharedPreferences prefs) {
+    final raw = prefs.getString(_key);
     if (raw == null) return const AppSettings();
     try {
       return AppSettings.fromJson((jsonDecode(raw) as Map).cast<String, Object?>());
@@ -224,6 +252,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
       return const AppSettings();
     }
   }
+
+  @override
+  AppSettings build() => load(ref.watch(sharedPreferencesProvider));
 
   Future<void> update(AppSettings Function(AppSettings s) change) async {
     state = change(state);

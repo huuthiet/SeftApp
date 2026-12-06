@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:drift_flutter/drift_flutter.dart';
 
 import 'seed.dart';
@@ -35,6 +36,9 @@ class AppDatabase extends _$AppDatabase {
 
   static QueryExecutor _openConnection() => driftDatabase(
         name: 'seftapp',
+        // Notification buttons write from a background isolate with its own
+        // connection: wait for a lock instead of failing with "database is locked".
+        native: DriftNativeOptions(setup: (db) => db.execute('PRAGMA busy_timeout = 5000;')),
         web: DriftWebOptions(
           sqlite3Wasm: Uri.parse('sqlite3.wasm'),
           driftWorker: Uri.parse('drift_worker.js'),
@@ -51,7 +55,7 @@ class AppDatabase extends _$AppDatabase {
   /// When bumping: dump the schema first (`dart run drift_dev schema dump
   /// lib/data/db/database.dart drift_schemas/`) and add a migration test.
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -62,14 +66,14 @@ class AppDatabase extends _$AppDatabase {
         },
         onUpgrade: (m, from, to) async {
           if (from < 2) {
-            await m.addColumn(tasks, tasks.parentId);
+            await _addColumnIfMissing(m, tasks, tasks.parentId);
           }
           if (from < 3) {
-            await m.addColumn(habits, habits.pausedAt);
+            await _addColumnIfMissing(m, habits, habits.pausedAt);
           }
           if (from < 4) {
-            await m.addColumn(categories, categories.colorIndex);
-            await m.addColumn(transactions, transactions.transferId);
+            await _addColumnIfMissing(m, categories, categories.colorIndex);
+            await _addColumnIfMissing(m, transactions, transactions.transferId);
           }
           if (from < 5) {
             await m.createTable(notes);
@@ -83,10 +87,10 @@ class AppDatabase extends _$AppDatabase {
             await customStatement('DELETE FROM tasks WHERE $tagged');
           }
           if (from < 6) {
-            await m.addColumn(habits, habits.reminderMinutes);
+            await _addColumnIfMissing(m, habits, habits.reminderMinutes);
           }
           if (from < 7) {
-            await m.addColumn(tasks, tasks.durationMinutes);
+            await _addColumnIfMissing(m, tasks, tasks.durationMinutes);
             await m.createTable(goals);
             await m.createTable(dailyLogs);
             await m.createTable(events);
@@ -100,14 +104,55 @@ class AppDatabase extends _$AppDatabase {
           // Only when `events` already existed (from v7); a fresh createTable
           // above already has these columns.
           if (from >= 7 && from < 9) {
-            await m.addColumn(events, events.externalId);
-            await m.addColumn(events, events.updatedAt);
-            await m.addColumn(events, events.syncedAt);
-            await m.addColumn(events, events.deletedAt);
+            await _addColumnIfMissing(m, events, events.externalId);
+            await _addColumnIfMissing(m, events, events.updatedAt);
+            await _addColumnIfMissing(m, events, events.syncedAt);
+            await _addColumnIfMissing(m, events, events.deletedAt);
+          }
+          if (from < 10) {
+            await _addColumnIfMissing(m, habits, habits.daySlots);
           }
         },
         beforeOpen: (details) async {
+          // (healSchema below also covers a migration that was skipped.)
           await customStatement('PRAGMA foreign_keys = ON');
+          await healSchema();
         },
       );
+
+  /// Migrations may meet a column that [healSchema] already added (web
+  /// shared worker, see there), so adding is idempotent.
+  Future<void> _addColumnIfMissing(Migrator m, TableInfo table, GeneratedColumn column) async {
+    final rows = await customSelect('PRAGMA table_info("${table.actualTableName}")').get();
+    if (rows.any((r) => r.read<String>('name') == column.name)) return;
+    await m.addColumn(table, column);
+  }
+
+  /// Self-heal: adds any table / column of the current schema that the
+  /// stored database lacks. Only adds; never drops.
+  ///
+  /// Also called at every app start (`main`), not only on open: on web the
+  /// database lives in a shared worker that stays open across reloads, so a
+  /// page running new code can attach to a database the worker opened (and
+  /// "migrated") with old code — `onUpgrade` / `beforeOpen` never run then.
+  Future<void> healSchema() async {
+    final m = createMigrator();
+    for (final table in allTables) {
+      final rows = await customSelect('PRAGMA table_info("${table.actualTableName}")').get();
+      if (rows.isEmpty) {
+        await m.createTable(table);
+        continue;
+      }
+      final existing = {for (final r in rows) r.read<String>('name')};
+      for (final column in table.$columns) {
+        if (existing.contains(column.name)) continue;
+        try {
+          await m.addColumn(table, column);
+        } catch (e) {
+          // A NOT NULL column without default can't be added to old rows.
+          debugPrint('Could not add ${table.actualTableName}.${column.name}: $e');
+        }
+      }
+    }
+  }
 }

@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
 import '../../core/utils/format.dart';
+import '../../core/utils/keep_value.dart';
 import '../../core/widgets/primitives.dart';
 import '../../core/widgets/responsive.dart';
 import '../../data/insights.dart';
@@ -34,7 +35,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     final c = context.colors;
     final p = _period;
     final now = DateTime.now();
-    final spending = ref.watch(dailySpendingProvider((p.previous.start, p.end))).value ?? const <DateTime, int>{};
+    final spending = ref.watchKeep(dailySpendingProvider((p.previous.start, p.end)), #spending) ?? const <DateTime, int>{};
     final summary = ReviewSummary.build(
       period: p,
       now: now,

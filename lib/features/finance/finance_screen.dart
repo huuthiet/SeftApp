@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/widgets/responsive.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/action_feedback.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/dates.dart';
 import '../../core/utils/format.dart';
@@ -22,16 +23,15 @@ class FinanceScreen extends ConsumerWidget {
     final c = context.colors;
     final month = ref.watch(selectedMonthProvider);
     final monthNotifier = ref.read(selectedMonthProvider.notifier);
-    final prevMonth = DateTime(month.year, month.month - 1);
     final isCurrent = month == startOfMonth(DateTime.now());
 
     final accounts = ref.watch(accountsProvider).value ?? const <Account>[];
-    final summary = ref.watch(monthSummaryProvider(month)).value ?? const MonthSummary(income: 0, expense: 0);
-    final prev = ref.watch(monthSummaryProvider(prevMonth)).value ?? const MonthSummary(income: 0, expense: 0);
-    final spend = ref.watch(categoryTotalsProvider((month, false))).value ?? const <CategoryTotal>[];
-    final budgets = ref.watch(budgetsProvider(month)).value ?? const <Budget>[];
+    final summary = ref.watch(selectedSummaryProvider).value ?? const MonthSummary(income: 0, expense: 0);
+    final prev = ref.watch(selectedPrevSummaryProvider).value ?? const MonthSummary(income: 0, expense: 0);
+    final spend = ref.watch(selectedCategoryTotalsProvider(false)).value ?? const <CategoryTotal>[];
+    final budgets = ref.watch(selectedBudgetsProvider).value ?? const <Budget>[];
     final bills = ref.watch(billsProvider).value ?? const <Bill>[];
-    final txns = ref.watch(monthTxnsProvider(month)).value ?? const <Txn>[];
+    final txns = ref.watch(selectedTxnsProvider).value ?? const <Txn>[];
     final repo = ref.read(financeRepositoryProvider);
     final total = accounts.fold<int>(0, (s, a) => s + a.balance);
 
@@ -181,9 +181,16 @@ class FinanceScreen extends ConsumerWidget {
                   _BillRow(
                     bill: b,
                     onPay: () async {
-                      final messenger = ScaffoldMessenger.of(context);
+                      final fb = ActionFeedback.of(context);
+                      final ok = await fb.confirm(
+                        title: 'Trả hoá đơn này?',
+                        message: 'Ghi chi ${formatVnd(b.amount)} cho "${b.name}" và dời hạn sang kỳ sau',
+                        confirmLabel: 'Trả',
+                        icon: Icons.payments_outlined,
+                      );
+                      if (!ok) return;
                       await repo.payBill(b.id);
-                      messenger.showSnackBar(SnackBar(content: Text('Đã ghi chi ${formatVnd(b.amount)} cho "${b.name}"')));
+                      fb.done('Đã trả', detail: '${formatVnd(b.amount)} · ${b.name}');
                     },
                   ),
                 ],

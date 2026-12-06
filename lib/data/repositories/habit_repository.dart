@@ -54,6 +54,7 @@ class HabitRepository {
     String unit = '',
     HabitSchedule schedule = const HabitSchedule.daily(),
     int? reminderMinutes,
+    DaySlots slots = const DaySlots.once(),
   }) async {
     final maxOrder = _h.sortOrder.max();
     final row = await (_db.selectOnly(_h)..addColumns([maxOrder])).getSingle();
@@ -64,6 +65,7 @@ class HabitRepository {
           unit: Value(unit),
           schedule: Value(schedule.encode()),
           reminderMinutes: Value(reminderMinutes),
+          daySlots: Value(slots.encode()),
           sortOrder: Value((row.read(maxOrder) ?? -1) + 1),
         ));
   }
@@ -76,6 +78,7 @@ class HabitRepository {
     required String unit,
     required HabitSchedule schedule,
     int? reminderMinutes,
+    DaySlots slots = const DaySlots.once(),
   }) =>
       (_db.update(_h)..where((x) => x.id.equals(id))).write(HabitsCompanion(
         name: Value(name),
@@ -84,6 +87,7 @@ class HabitRepository {
         unit: Value(unit),
         schedule: Value(schedule.encode()),
         reminderMinutes: Value(reminderMinutes),
+        daySlots: Value(slots.encode()),
       ));
 
   // ------------------------------------------------------------------- logs
@@ -211,6 +215,7 @@ class HabitRepository {
       pausedAt: r.pausedAt,
       archived: r.archived,
       reminderMinutes: r.reminderMinutes,
+      slots: DaySlots.parse(r.daySlots),
       logs: logs,
       value: todayLog == null || todayLog.skipped ? 0 : todayLog.value,
       streak: HabitStats.currentStreak(logs, r.target, r.createdAt, now, schedule: schedule),
