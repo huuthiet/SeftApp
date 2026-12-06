@@ -99,6 +99,7 @@ class _JiraIssueScreenState extends ConsumerState<JiraIssueScreen> {
               // Title, add buttons, status, description… then details,
               // development, dates, and the activity last.
               children: [
+                if (ref.watch(jiraRepositoryProvider).isSample) const JiraSampleBanner(margin: EdgeInsets.only(bottom: 10)),
                 ...main.take(2),
                 side.first,
                 ...main.sublist(2, main.length - 2),
@@ -113,7 +114,12 @@ class _JiraIssueScreenState extends ConsumerState<JiraIssueScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1240),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(24, 4, 12, 24), children: main)),
+              Expanded(
+                child: ListView(padding: const EdgeInsets.fromLTRB(24, 4, 12, 24), children: [
+                  if (ref.watch(jiraRepositoryProvider).isSample) const JiraSampleBanner(margin: EdgeInsets.only(bottom: 10)),
+                  ...main,
+                ]),
+              ),
               SizedBox(width: 360, child: ListView(padding: const EdgeInsets.fromLTRB(12, 4, 24, 24), children: side)),
             ]),
           ),

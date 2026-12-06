@@ -12,6 +12,9 @@ class MockJiraRepository implements JiraRepository {
 
   final DateTime _now;
 
+  @override
+  bool get isSample => true;
+
   static const me = JiraUser('u-me', 'Minh Khôi');
   static const people = [
     me,

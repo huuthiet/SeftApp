@@ -250,3 +250,30 @@ String jiraAgo(DateTime t, {DateTime? now}) {
   if (d.inDays < 7) return '${d.inDays} ngày trước';
   return '${t.day}/${t.month}';
 }
+
+/// "Dữ liệu mẫu" notice while the screens run on sample data (no real Jira
+/// connected yet), so nobody mistakes it for their team's board.
+class JiraSampleBanner extends StatelessWidget {
+  const JiraSampleBanner({super.key, this.margin = const EdgeInsets.fromLTRB(16, 0, 16, 8)});
+  final EdgeInsetsGeometry margin;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      margin: margin,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(color: c.warningSoft, borderRadius: BorderRadius.circular(AppRadius.sm)),
+      child: Row(children: [
+        Icon(Icons.science_outlined, size: 18, color: c.warning),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'Dữ liệu mẫu — chưa kết nối Jira thật. Thay đổi chỉ lưu tạm.',
+            style: AppText.caption.copyWith(color: c.text),
+          ),
+        ),
+      ]),
+    );
+  }
+}

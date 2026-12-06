@@ -55,6 +55,9 @@ void main() {
 
     Future<void> close(WidgetTester tester) async {
       await tester.pumpWidget(const SizedBox());
+      // Let drift cancel the queries of pages that read the database.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.runAsync(() async {
         await data.demo.close();
         await data.empty.close();
@@ -152,9 +155,35 @@ void main() {
       expect(find.text('Kết nối Jira'), findsOneWidget);
       await tester.pump(ActionFeedback.doneDuration);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Đăng nhập bằng Atlassian'));
+      // Sample data: the button opens the sample board (no real sign-in yet).
+      await tester.tap(find.text('Xem bằng dữ liệu mẫu'));
       await tester.pumpAndSettle();
       expect(find.text('Coffee Shop'), findsOneWidget);
+      expect(find.textContaining('Dữ liệu mẫu'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('in the app: module in "Tất cả" opens the board', (tester) async {
+      tester.view.physicalSize = const Size(390, 844) * 2;
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      data = (await tester.runAsync(PreviewData.open))!;
+      // "Tất cả" reads the database: let its queries run for real.
+      Future<void> settle() async {
+        for (var i = 0; i < 6; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      await tester.pumpWidget(PreviewTheme(data: AppTheme.light(), child: PagePreview(route: '/more')));
+      await settle();
+      await tester.scrollUntilVisible(find.text('Jira'), 200, scrollable: find.byType(Scrollable).first);
+      await settle();
+      await tester.tap(find.text('Jira'));
+      await settle();
+      expect(find.text('Coffee Shop'), findsOneWidget);
+      expect(find.textContaining('Dữ liệu mẫu — chưa kết nối Jira thật'), findsOneWidget);
       await close(tester);
     });
 

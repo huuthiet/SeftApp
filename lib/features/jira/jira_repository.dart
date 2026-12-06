@@ -33,6 +33,9 @@ class JiraEdit {
 /// | logWork       | POST /rest/api/3/issue/{key}/worklog                            |
 /// | (development) | GET /rest/dev-status/latest/issue/detail — internal API, may be unavailable with OAuth |
 abstract class JiraRepository {
+  /// Sample data (not connected to a real Jira): screens show a notice.
+  bool get isSample => false;
+
   Future<List<JiraProject>> projects();
 
   /// [sprintId] null: the active sprint (or the board without sprints).

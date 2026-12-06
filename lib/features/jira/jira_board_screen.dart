@@ -112,6 +112,7 @@ class _JiraBoardScreenState extends ConsumerState<JiraBoardScreen> {
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= JiraBoardScreen.wideFrom;
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (ref.watch(jiraRepositoryProvider).isSample) const JiraSampleBanner(),
         _FilterBar(data: data, search: _search),
         if (!wide)
           _ColumnStrip(

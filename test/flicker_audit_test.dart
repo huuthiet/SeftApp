@@ -46,7 +46,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final db = AppDatabase(executor: DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true), seedDemoData: true);
-    const modules = '"modules":["books","flashcards","gym","health","shopping","split","vehicle"]';
+    const modules = '"modules":["books","flashcards","gym","health","shopping","split","vehicle","jira"]';
     SharedPreferences.setMockInitialValues({'settings.v1': '{"themeMode":"dark",$modules}'});
     final prefs = (await tester.runAsync(SharedPreferences.getInstance))!;
 

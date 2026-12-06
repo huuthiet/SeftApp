@@ -59,6 +59,10 @@ const _routes = [
   '/m/vehicle',
   '/m/split',
   '/m/split/1',
+  '/jira',
+  '/jira/issue/CAF-480',
+  '/jira/issue/CAF-490',
+  '/jira/login',
 ];
 
 class _Variant {
@@ -110,7 +114,7 @@ void main() {
           seedDemoData: demo,
         );
         // Every optional module on, so "Tất cả" lists them all.
-        const modules = '"modules":["books","flashcards","gym","health","shopping","split","vehicle"]';
+        const modules = '"modules":["books","flashcards","gym","health","shopping","split","vehicle","jira"]';
         SharedPreferences.setMockInitialValues({
           'settings.v1': v.dark ? '{"themeMode":"dark",$modules}' : '{$modules}',
         });

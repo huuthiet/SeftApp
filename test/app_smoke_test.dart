@@ -238,6 +238,8 @@ void main() {
     await settle();
     expect(Theme.of(tester.element(find.text('Cài đặt'))).brightness, Brightness.dark);
     await tester.scrollUntilVisible(find.text('Khoá bằng mã PIN'), 300, scrollable: find.byType(Scrollable).last);
+    await tester.ensureVisible(find.text('Khoá bằng mã PIN'));
+    await settle();
     await tester.tap(find.text('Khoá bằng mã PIN'));
     await settle();
     for (final pass in [1, 2]) {

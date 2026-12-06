@@ -28,7 +28,7 @@ class PreviewData {
     // Not the browser's storage: previews never touch the real app's settings.
     // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({
-      'settings.v1': '{"modules":["books","flashcards","gym","health","shopping","split","vehicle"]}',
+      'settings.v1': '{"modules":["books","flashcards","gym","health","shopping","split","vehicle","jira"]}',
     });
     final prefs = await SharedPreferences.getInstance();
     final demo = AppDatabase(executor: await memoryExecutor(), seedDemoData: true);
