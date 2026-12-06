@@ -73,13 +73,18 @@ class ActionFeedback {
     );
     // The "done" popup waits until this dialog has fully faded out: showing
     // both at once looked like a flicker (two cards and two dimmed layers).
-    _dialogGone = route.completed.then((_) {});
+    final gone = route.completed.then((_) {});
+    _dialogGone = gone;
+    gone.whenComplete(() {
+      if (identical(_dialogGone, gone)) _dialogGone = null;
+    });
     final ok = await _navigator.push<bool>(route);
     return ok ?? false;
   }
 
-  /// Completes when the last confirm dialog has finished closing.
-  static Future<void> _dialogGone = Future.value();
+  /// While a confirm dialog is still closing: completes when it is gone.
+  /// Null otherwise (never chain on an old, already finished future).
+  static Future<void>? _dialogGone;
 
   /// [confirm], then [action], then [done]. Returns true if it ran.
   Future<bool> run({
@@ -137,7 +142,7 @@ class ActionFeedback {
     // Wait for the current frame: when the action also navigated (go / pop),
     // a route pushed before the navigator rebuilds would be dropped with the
     // page it was pushed over.
-    _dialogGone.then((_) => SchedulerBinding.instance.endOfFrame).then((_) {
+    (_dialogGone ?? Future<void>.value()).then((_) => SchedulerBinding.instance.endOfFrame).then((_) {
       if (!_navigator.mounted) return;
       _navigator.push(route);
       Timer(onUndo == null ? doneDuration : undoDuration, () => _close(route));
