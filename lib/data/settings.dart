@@ -277,8 +277,7 @@ enum AppModule {
   books('books', 'Đọc sách', 'Muốn đọc, đang đọc, đã đọc', '/m/books'),
   shopping('shopping', 'Mua sắm', 'Danh sách đi chợ, ghi chi tiêu khi xong', '/m/shopping'),
   vehicle('vehicle', 'Xe', 'Xăng, bảo dưỡng → tự ghi chi tiêu', '/m/vehicle'),
-  split('split', 'Chia tiền', 'Chia hoá đơn nhóm, ai nợ ai', '/m/split'),
-  jira('jira', 'Jira', 'Board, sprint, thẻ việc · dữ liệu mẫu', '/jira');
+  split('split', 'Chia tiền', 'Chia hoá đơn nhóm, ai nợ ai', '/m/split');
 
   const AppModule(this.id, this.label, this.description, this.route);
   final String id;

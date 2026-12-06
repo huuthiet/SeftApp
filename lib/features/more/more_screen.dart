@@ -67,5 +67,4 @@ IconData moduleIcon(AppModule m) => switch (m) {
       AppModule.shopping => Icons.shopping_basket_outlined,
       AppModule.vehicle => Icons.two_wheeler_rounded,
       AppModule.split => Icons.groups_outlined,
-      AppModule.jira => Icons.view_kanban_outlined,
     };

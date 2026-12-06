@@ -51,19 +51,6 @@ List<PageGroup> pageGroups() => [
         PageEntry('Khoản định kỳ', [('Mặc định', '/finance/recurring')]),
         PageEntry('Báo cáo', [('Mặc định', '/finance/report')]),
       ]),
-      const PageGroup('Jira', [
-        PageEntry('Board', [('Sprint đang chạy', '/jira')]),
-        PageEntry('Chi tiết thẻ', [
-          ('Mô tả có link, code · PR', '/jira/issue/CAF-480'),
-          ('Có bình luận & @nhắc tên', '/jira/issue/CAF-481'),
-          ('Bug: tệp đính kèm, liên kết', '/jira/issue/CAF-490'),
-          ('Ghi giờ làm · PR đang mở', '/jira/issue/CAF-488'),
-          ('Bug quá hạn', '/jira/issue/CAF-495'),
-          ('Thuộc epic', '/jira/issue/CAF-497'),
-          ('Việc con', '/jira/issue/CAF-520'),
-        ]),
-        PageEntry('Đăng nhập Jira', [('Mặc định', '/jira/login')]),
-      ]),
       const PageGroup('Ghi chú', [
         PageEntry('Danh sách ghi chú', [('Mặc định', '/notes')]),
         PageEntry('Viết ghi chú', [('Ghi chú mới', '/note/new')]),

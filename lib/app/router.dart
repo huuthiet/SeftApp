@@ -25,9 +25,6 @@ import '../features/habits/habit_edit_screen.dart';
 import '../features/goals/goals_screen.dart';
 import '../features/habits/habits_screen.dart';
 import '../features/insights/insights_screen.dart';
-import '../features/jira/jira_board_screen.dart';
-import '../features/jira/jira_issue_screen.dart';
-import '../features/jira/jira_login_screen.dart';
 import '../features/journal/journal_screen.dart';
 import '../features/more/more_screen.dart';
 import '../features/notes/notes_screen.dart';
@@ -101,11 +98,6 @@ List<RouteBase> appRoutes() => [
   _page('/m/vehicle', (_) => const VehicleScreen()),
   _page('/m/split', (_) => const SplitScreen()),
   _page('/m/split/:id', (s) => SplitGroupScreen(id: _id(s))),
-  // Jira: the board uses the full width (columns side by side on tablets).
-  GoRoute(path: '/jira', builder: (_, _) => const JiraHomeScreen()),
-  _page('/jira/login', (_) => const JiraLoginScreen()),
-  // Full width: two columns like Jira web on tablets (the screen limits itself).
-  GoRoute(path: '/jira/issue/:key', builder: (_, s) => JiraIssueScreen(issueKey: s.pathParameters['key']!)),
   // Notes
   _page('/notes', (_) => const NotesScreen()),
   _page('/note/new', (_) => const NoteEditScreen()),
