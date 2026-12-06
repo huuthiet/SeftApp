@@ -47,77 +47,77 @@ GoRoute _page(String path, Widget Function(GoRouterState state) build, {List<Rou
 
 int _id(GoRouterState s) => int.parse(s.pathParameters['id']!);
 
-final appRouter = GoRouter(
-  initialLocation: '/today',
-  routes: [
-    // The shell limits the tab content width itself.
-    StatefulShellRoute(
-      builder: (context, state, shell) => DailyMaintenance(child: AppShell(shell: shell)),
-      // Tabs slide in the direction of the tab, state kept per branch.
-      navigatorContainerBuilder: (context, shell, children) => TabSwitcher(index: shell.currentIndex, children: children),
-      branches: [
-        StatefulShellBranch(
-          routes: [GoRoute(path: '/today', builder: (_, _) => const TodayScreen())],
-        ),
-        StatefulShellBranch(
-          routes: [GoRoute(path: '/tasks', builder: (_, _) => const TasksScreen())],
-        ),
-        StatefulShellBranch(
-          routes: [GoRoute(path: '/habits', builder: (_, _) => const HabitsScreen())],
-        ),
-        StatefulShellBranch(
-          routes: [GoRoute(path: '/finance', builder: (_, _) => const FinanceScreen())],
-        ),
-      ],
-    ),
-    _page('/task/:id', (s) => TaskDetailScreen(id: _id(s))),
-    _page('/settings', (_) => const SettingsScreen()),
-    _page('/more', (_) => const MoreScreen()),
-    // Phase 2
-    _page('/calendar', (_) => const CalendarScreen()),
-    _page('/goals', (_) => const GoalsScreen()),
-    _page('/goal/new', (_) => const GoalEditScreen()),
-    _page('/goal/:id', (s) => GoalEditScreen(id: _id(s))),
-    _page('/journal', (_) => const JournalScreen()),
-    // /journal/2026-12-03
-    _page('/journal/:day', (s) => JournalEditScreen(day: DateTime.tryParse(s.pathParameters['day']!) ?? today())),
-    _page('/review', (s) => ReviewScreen(kind: s.uri.queryParameters['kind'] == 'month' ? ReviewKind.month : ReviewKind.week)),
-    _page('/insights', (_) => const InsightsScreen()),
-    // Phase 3
-    _page('/focus', (s) => FocusScreen(taskId: int.tryParse(s.uri.queryParameters['task'] ?? ''))),
-    _page('/achievements', (_) => const AchievementsScreen()),
-    _page('/m/health', (_) => const HealthScreen()),
-    _page('/m/gym', (_) => const GymScreen()),
-    _page('/m/flashcards', (_) => const FlashcardsScreen()),
-    _page('/m/flashcards/:id', (s) => DeckScreen(id: _id(s))),
-    _page('/m/flashcards/:id/review', (s) => ReviewCardsScreen(deckId: _id(s))),
-    _page('/m/books', (_) => const BooksScreen()),
-    _page('/m/shopping', (_) => const ShoppingScreen()),
-    _page('/m/vehicle', (_) => const VehicleScreen()),
-    _page('/m/split', (_) => const SplitScreen()),
-    _page('/m/split/:id', (s) => SplitGroupScreen(id: _id(s))),
-    // Notes
-    _page('/notes', (_) => const NotesScreen()),
-    _page('/note/new', (_) => const NoteEditScreen()),
-    _page('/note/:id', (s) => NoteEditScreen(id: _id(s))),
-    // Habits
-    _page('/habit/new', (_) => const HabitEditScreen()),
-    _page(
-      '/habit/:id',
-      (s) => HabitDetailScreen(id: _id(s)),
-      routes: [_page('edit', (s) => HabitEditScreen(id: _id(s)))],
-    ),
-    // Finance
-    _page(
-      '/txn/new',
-      (s) =>
-          TxnEditScreen(initialType: TxnType.values.where((t) => t.name == s.uri.queryParameters['type']).firstOrNull ?? TxnType.expense),
-    ),
-    _page('/txn/:id', (s) => TxnEditScreen(id: _id(s))),
-    _page('/finance/accounts', (_) => const AccountsScreen()),
-    _page('/finance/categories', (_) => const CategoriesScreen()),
-    _page('/finance/recurring', (_) => const RecurringScreen()),
-    _page('/finance/report', (_) => const ReportScreen()),
-    _page('/finance/transactions', (s) => TransactionsScreen(categoryId: int.tryParse(s.uri.queryParameters['category'] ?? ''))),
-  ],
-);
+final appRouter = GoRouter(initialLocation: '/today', routes: appRoutes());
+
+/// Every page of the app. A function so each router gets its own route
+/// objects (and navigator keys): the app has one, Widgetbook one per preview.
+List<RouteBase> appRoutes() => [
+  // The shell limits the tab content width itself.
+  StatefulShellRoute(
+    builder: (context, state, shell) => DailyMaintenance(child: AppShell(shell: shell)),
+    // Tabs slide in the direction of the tab, state kept per branch.
+    navigatorContainerBuilder: (context, shell, children) => TabSwitcher(index: shell.currentIndex, children: children),
+    branches: [
+      StatefulShellBranch(
+        routes: [GoRoute(path: '/today', builder: (_, _) => const TodayScreen())],
+      ),
+      StatefulShellBranch(
+        routes: [GoRoute(path: '/tasks', builder: (_, _) => const TasksScreen())],
+      ),
+      StatefulShellBranch(
+        routes: [GoRoute(path: '/habits', builder: (_, _) => const HabitsScreen())],
+      ),
+      StatefulShellBranch(
+        routes: [GoRoute(path: '/finance', builder: (_, _) => const FinanceScreen())],
+      ),
+    ],
+  ),
+  _page('/task/:id', (s) => TaskDetailScreen(id: _id(s))),
+  _page('/settings', (_) => const SettingsScreen()),
+  _page('/more', (_) => const MoreScreen()),
+  // Phase 2
+  _page('/calendar', (_) => const CalendarScreen()),
+  _page('/goals', (_) => const GoalsScreen()),
+  _page('/goal/new', (_) => const GoalEditScreen()),
+  _page('/goal/:id', (s) => GoalEditScreen(id: _id(s))),
+  _page('/journal', (_) => const JournalScreen()),
+  // /journal/2026-12-03
+  _page('/journal/:day', (s) => JournalEditScreen(day: DateTime.tryParse(s.pathParameters['day']!) ?? today())),
+  _page('/review', (s) => ReviewScreen(kind: s.uri.queryParameters['kind'] == 'month' ? ReviewKind.month : ReviewKind.week)),
+  _page('/insights', (_) => const InsightsScreen()),
+  // Phase 3
+  _page('/focus', (s) => FocusScreen(taskId: int.tryParse(s.uri.queryParameters['task'] ?? ''))),
+  _page('/achievements', (_) => const AchievementsScreen()),
+  _page('/m/health', (_) => const HealthScreen()),
+  _page('/m/gym', (_) => const GymScreen()),
+  _page('/m/flashcards', (_) => const FlashcardsScreen()),
+  _page('/m/flashcards/:id', (s) => DeckScreen(id: _id(s))),
+  _page('/m/flashcards/:id/review', (s) => ReviewCardsScreen(deckId: _id(s))),
+  _page('/m/books', (_) => const BooksScreen()),
+  _page('/m/shopping', (_) => const ShoppingScreen()),
+  _page('/m/vehicle', (_) => const VehicleScreen()),
+  _page('/m/split', (_) => const SplitScreen()),
+  _page('/m/split/:id', (s) => SplitGroupScreen(id: _id(s))),
+  // Notes
+  _page('/notes', (_) => const NotesScreen()),
+  _page('/note/new', (_) => const NoteEditScreen()),
+  _page('/note/:id', (s) => NoteEditScreen(id: _id(s))),
+  // Habits
+  _page('/habit/new', (_) => const HabitEditScreen()),
+  _page(
+    '/habit/:id',
+    (s) => HabitDetailScreen(id: _id(s)),
+    routes: [_page('edit', (s) => HabitEditScreen(id: _id(s)))],
+  ),
+  // Finance
+  _page(
+    '/txn/new',
+    (s) => TxnEditScreen(initialType: TxnType.values.where((t) => t.name == s.uri.queryParameters['type']).firstOrNull ?? TxnType.expense),
+  ),
+  _page('/txn/:id', (s) => TxnEditScreen(id: _id(s))),
+  _page('/finance/accounts', (_) => const AccountsScreen()),
+  _page('/finance/categories', (_) => const CategoriesScreen()),
+  _page('/finance/recurring', (_) => const RecurringScreen()),
+  _page('/finance/report', (_) => const ReportScreen()),
+  _page('/finance/transactions', (s) => TransactionsScreen(categoryId: int.tryParse(s.uri.queryParameters['category'] ?? ''))),
+];

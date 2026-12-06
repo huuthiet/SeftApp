@@ -79,7 +79,10 @@ void main() {
   group('handling a button (background)', () {
     late AppDatabase db;
     late SharedPreferences prefs;
-    final now = DateTime(2026, 12, 3, 9, 1);
+    // Today at 09:01: habits created in the test are dated today, and the
+    // planner skips days before a habit existed.
+    final d = DateTime.now();
+    final now = DateTime(d.year, d.month, d.day, 9, 1);
 
     setUp(() async {
       db = AppDatabase(executor: DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
@@ -134,7 +137,7 @@ void main() {
 
     test('"✓ Hoàn thành" completes a task; snooze works for tasks', () async {
       final repo = TaskRepository(db);
-      final id = await repo.add(title: 'Gọi khách', due: DateTime(2026, 12, 3, 9, 30), hasTime: true);
+      final id = await repo.add(title: 'Gọi khách', due: DateTime(now.year, now.month, now.day, 9, 30), hasTime: true);
       await ReminderActions.handle(actionId: 'snooze', payload: '/task/$id', db: db, prefs: prefs, now: now);
       var plan = await ReminderActions.planFromStore(db, prefs, now);
       expect(plan.where((p) => p.route == '/task/$id').map((p) => p.action), everyElement(ReminderAction.task));

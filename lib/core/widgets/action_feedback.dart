@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/settings.dart';
@@ -26,8 +27,10 @@ import '../theme/app_typography.dart';
 class ActionFeedback {
   ActionFeedback._(this._navigator, this._messenger, this._enabled, this._reduceMotion);
 
+  /// Pops up over the app's own root navigator: the router's (same as the
+  /// root one in the app; inside the Widgetbook frame in previews).
   factory ActionFeedback.of(BuildContext context) => ActionFeedback._(
-    Navigator.of(context, rootNavigator: true),
+    GoRouter.maybeOf(context)?.routerDelegate.navigatorKey.currentState ?? Navigator.of(context, rootNavigator: true),
     ScaffoldMessenger.maybeOf(context),
     ProviderScope.containerOf(context, listen: false).read(settingsProvider).confirmActions,
     MediaQuery.maybeDisableAnimationsOf(context) ?? false,
