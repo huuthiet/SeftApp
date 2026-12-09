@@ -20,6 +20,8 @@ abstract final class TaskActions {
       title: completing ? (task.isSubtask ? 'Hoàn thành việc con?' : 'Hoàn thành việc này?') : 'Đánh dấu chưa xong?',
       message: '"${task.title}"',
       confirmLabel: completing ? 'Hoàn thành' : 'Chưa xong',
+      // Not "Huỷ": that read as "cancel the task" (bug video _1).
+      cancelLabel: 'Không',
       icon: completing ? Icons.task_alt_rounded : Icons.replay_rounded,
     );
     if (!ok) return false;
@@ -34,6 +36,73 @@ abstract final class TaskActions {
       fb.done('Đã đánh dấu chưa xong', detail: task.title, icon: Icons.replay_rounded, onUndo: () => repo.toggleDone(task.id));
     }
     return true;
+  }
+
+  /// Completes several tasks after one confirmation (multi-select), with
+  /// undo. Returns true if anything changed.
+  static Future<bool> completeMany(BuildContext context, WidgetRef ref, List<Task> tasks) async {
+    final open = tasks.where((t) => !t.done).toList();
+    if (open.isEmpty) return false;
+    final repo = ref.read(taskRepositoryProvider);
+    final fb = ActionFeedback.of(context);
+    final one = open.length == 1;
+    final ok = await fb.confirm(
+      title: one ? 'Hoàn thành việc này?' : 'Hoàn thành ${open.length} việc?',
+      message: one ? '"${open.single.title}"' : _titles(open),
+      confirmLabel: 'Hoàn thành',
+      cancelLabel: 'Không',
+      icon: Icons.task_alt_rounded,
+    );
+    if (!ok) return false;
+    final results = await repo.completeAll(open.map((t) => t.id));
+    fb.done(
+      one ? 'Đã hoàn thành' : 'Đã hoàn thành ${results.length} việc',
+      detail: one ? open.single.title : null,
+      onUndo: () => repo.undoCompleteAll(results),
+    );
+    return true;
+  }
+
+  /// Cancels tasks (kept under "Đã huỷ", restorable) after confirmation,
+  /// then a popup with undo. Returns true if cancelled.
+  static Future<bool> cancel(BuildContext context, WidgetRef ref, List<Task> tasks, {bool confirmed = false}) async {
+    final list = tasks.where((t) => !t.cancelled).toList();
+    if (list.isEmpty) return false;
+    final repo = ref.read(taskRepositoryProvider);
+    final fb = ActionFeedback.of(context);
+    if (!confirmed && !await confirmCancel(context, list)) return false;
+    final ids = list.map((t) => t.id).toList();
+    await repo.cancelAll(ids);
+    fb.done(
+      list.length == 1 ? 'Đã huỷ việc' : 'Đã huỷ ${list.length} việc',
+      detail: list.length == 1 ? '${list.single.title} · xem lại ở tab "Đã huỷ"' : 'Xem lại ở tab "Đã huỷ"',
+      icon: Icons.block_rounded,
+      onUndo: () => repo.undoCancel(ids),
+    );
+    return true;
+  }
+
+  static Future<bool> confirmCancel(BuildContext context, List<Task> tasks) => ActionFeedback.of(context).confirm(
+        title: tasks.length == 1 ? 'Huỷ việc này?' : 'Huỷ ${tasks.length} việc?',
+        message: '${tasks.length == 1 ? '"${tasks.single.title}"' : _titles(tasks)}\n'
+            'Việc sẽ chuyển sang tab "Đã huỷ", khôi phục được bất cứ lúc nào.',
+        confirmLabel: 'Huỷ việc',
+        cancelLabel: 'Không',
+        icon: Icons.block_rounded,
+      );
+
+  /// Brings a cancelled task back to the active lists.
+  static Future<void> restore(BuildContext context, WidgetRef ref, Task task) async {
+    final repo = ref.read(taskRepositoryProvider);
+    final fb = ActionFeedback.of(context);
+    await repo.uncancel(task.id);
+    fb.done('Đã khôi phục', detail: task.title, icon: Icons.restore_rounded);
+  }
+
+  static String _titles(List<Task> tasks) {
+    const max = 3;
+    final names = tasks.take(max).map((t) => '"${t.title}"').join(', ');
+    return tasks.length > max ? '$names và ${tasks.length - max} việc khác' : names;
   }
 
   /// Asks before deleting [task]. Used by swipe-to-delete (`confirmDismiss`).

@@ -5,21 +5,38 @@ import '../theme/app_typography.dart';
 
 /// Rounded surface card (Figma: surface + radius/md|lg).
 class AppCard extends StatelessWidget {
-  const AppCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.radius = AppRadius.md, this.color, this.onTap});
+  const AppCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.radius = AppRadius.md,
+    this.color,
+    this.onTap,
+    this.onLongPress,
+    this.borderColor,
+  });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final double radius;
   final Color? color;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  /// Outline, e.g. for a selected card.
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radius),
+      side: borderColor == null ? BorderSide.none : BorderSide(color: borderColor!, width: 1.5),
+    );
     return Material(
       color: color ?? context.colors.surface,
-      borderRadius: BorderRadius.circular(radius),
+      shape: shape,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
+      child: InkWell(onTap: onTap, onLongPress: onLongPress, child: Padding(padding: padding, child: child)),
     );
   }
 }

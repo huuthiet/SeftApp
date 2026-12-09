@@ -78,7 +78,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final task = ref.watch(taskByIdProvider(widget.id));
-    final loading = ref.watch(tasksProvider).isLoading;
+    final loading = ref.watch(tasksProvider).isLoading || ref.watch(cancelledTasksProvider).isLoading;
     final repo = _repo;
     _latest = task;
 
@@ -99,6 +99,25 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
       appBar: AppBar(
         title: const Text('Chi tiết việc'),
         actions: [
+          if (task.cancelled)
+            IconButton(
+              tooltip: 'Khôi phục',
+              icon: Icon(Icons.restore_rounded, color: c.primary),
+              onPressed: () => TaskActions.restore(context, ref, task),
+            )
+          else if (!task.done && !task.isSubtask)
+            IconButton(
+              tooltip: 'Huỷ việc',
+              icon: Icon(Icons.block_rounded, color: c.textMuted),
+              onPressed: () async {
+                final router = GoRouter.of(context);
+                if (!await TaskActions.confirmCancel(context, [task])) return;
+                _flushText();
+                if (!context.mounted) return;
+                router.popOr('/tasks');
+                await TaskActions.cancel(context, ref, [task], confirmed: true);
+              },
+            ),
           IconButton(
             tooltip: 'Xoá',
             icon: Icon(Icons.delete_outline_rounded, color: c.danger),
@@ -118,6 +137,27 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
+          if (task.cancelled) ...[
+            Material(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+                child: Row(children: [
+                  Icon(Icons.block_rounded, size: 18, color: c.textMuted),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Đã huỷ · ${formatDayLabel(task.cancelledAt!)}',
+                      style: AppText.label.copyWith(color: c.textMuted),
+                    ),
+                  ),
+                  TextButton(onPressed: () => TaskActions.restore(context, ref, task), child: const Text('Khôi phục')),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           // Title
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Padding(

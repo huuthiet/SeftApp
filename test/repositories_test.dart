@@ -36,6 +36,55 @@ void main() {
     });
   });
 
+  group('TaskRepository · cancel & multi-complete', () {
+    late TaskRepository repo;
+    setUp(() => repo = TaskRepository(db));
+
+    test('cancelled tasks leave the active list and can be restored', () async {
+      final id = await repo.add(title: 'Đi tập Gym', due: today().subtract(const Duration(days: 3)));
+      await repo.cancel(id);
+      expect(await repo.watchAll().first, isEmpty);
+      final cancelled = await repo.watchCancelled().first;
+      expect(cancelled.single.title, 'Đi tập Gym');
+      expect(cancelled.single.cancelled, isTrue);
+
+      // Not rolled over while cancelled.
+      expect(await repo.rollOverdue(), 0);
+
+      // Restoring moves an old due date to today (not overdue again).
+      await repo.uncancel(id);
+      final back = (await repo.watchAll().first).single;
+      expect(back.cancelled, isFalse);
+      expect(back.due, today());
+      expect(await repo.watchCancelled().first, isEmpty);
+    });
+
+    test('undoCancel keeps the due date', () async {
+      final due = today().add(const Duration(days: 2));
+      final id = await repo.add(title: 'Họp', due: due);
+      await repo.cancelAll([id]);
+      await repo.undoCancel([id]);
+      expect((await repo.watchAll().first).single.due, due);
+    });
+
+    test('completeAll completes several tasks and can be undone', () async {
+      final a = await repo.add(title: 'A');
+      final b = await repo.add(title: 'B', recurrence: 'daily', due: today());
+      final c = await repo.add(title: 'C');
+      await repo.toggleDone(c); // already done: skipped
+      final res = await repo.completeAll([a, b, c]);
+      expect(res.map((r) => r.$1), [a, b]);
+      var all = await repo.watchAll().first;
+      expect(all.where((t) => t.done).map((t) => t.title).toSet(), {'A', 'B', 'C'});
+      expect(all.where((t) => !t.done).single.title, 'B'); // next occurrence
+
+      await repo.undoCompleteAll(res);
+      all = await repo.watchAll().first;
+      expect(all.where((t) => !t.done).map((t) => t.title).toList()..sort(), ['A', 'B']);
+      expect(all, hasLength(3));
+    });
+  });
+
   group('TaskRepository', () {
     late TaskRepository repo;
     setUp(() => repo = TaskRepository(db));

@@ -159,7 +159,6 @@ class QuickAddParser {
       (RegExp(r'(?:^|\s)(?:hôm nay|nay)(?=\s|$)'), () => today),
       (RegExp(r'(?:^|\s)(?:ngày kia|mốt)(?=\s|$)'), () => today.add(const Duration(days: 2))),
       (RegExp(r'(?:^|\s)(?:ngày mai|mai)(?=\s|$)'), () => today.add(const Duration(days: 1))),
-      (RegExp(r'(?:^|\s)tuần sau(?=\s|$)'), () => today.add(Duration(days: 8 - today.weekday))),
     ];
     for (final (re, f) in dateRules) {
       if (re.hasMatch(text.toLowerCase())) {
@@ -168,15 +167,54 @@ class QuickAddParser {
         break;
       }
     }
+    // Week words, alone or with a weekday ("thứ 3 tuần sau"):
+    //   tuần này = 0 · tuần sau / tuần tới = +1 · tuần kia / tuần sau nữa = +2.
+    // Alone they mean that week's Monday (today for "tuần này"). "tuần sau"
+    // used to win alone and leave "thứ 3" as the title, due Monday.
+    final weekRe = RegExp(
+      r'(?:^|\s)tuần\s+(này|sau\s+nữa|sau|tới|kia)(?=\s|$)',
+      caseSensitive: false,
+      unicode: true,
+    );
+    int? weekOffset;
+    final wm = date == null ? weekRe.firstMatch(text) : null;
+    if (wm != null) {
+      weekOffset = switch (wm.group(1)!.toLowerCase().replaceAll(RegExp(r'\s+'), ' ')) {
+        'này' => 0,
+        'sau' || 'tới' => 1,
+        _ => 2, // kia, sau nữa
+      };
+      text = text.replaceFirst(weekRe, ' ');
+    }
+    final hasWeek = weekOffset != null;
+    final thisMonday = today.subtract(Duration(days: today.weekday - 1));
+    final weekMonday = thisMonday.add(Duration(days: 7 * (weekOffset ?? 1)));
     if (date == null) {
-      final wd = RegExp(r'(?:^|\s)(?:thứ\s*([2-7])|t([2-7])|(cn|chủ nhật))(?=\s|$)', caseSensitive: false);
+      // Digits ("thứ 3", "T3") or words, as voice input writes them ("thứ ba").
+      final wd = RegExp(
+        r'(?:^|\s)(?:thứ\s*([2-7])|t([2-7])|(cn|chủ nhật)|thứ\s+(hai|ba|tư|bốn|năm|sáu|bảy))(?=\s|$)',
+        caseSensitive: false,
+        unicode: true,
+      );
       final m = wd.firstMatch(text);
       if (m != null) {
-        final target = m.group(3) != null ? 7 : int.parse(m.group(1) ?? m.group(2)!) - 1; // 1=Mon..7=Sun
-        var diff = (target - today.weekday) % 7;
-        if (diff == 0) diff = 7;
-        date = today.add(Duration(days: diff));
+        const words = {'hai': 2, 'ba': 3, 'tư': 4, 'bốn': 4, 'năm': 5, 'sáu': 6, 'bảy': 7};
+        final n = m.group(3) != null
+            ? 8
+            : m.group(4) != null
+                ? words[m.group(4)!.toLowerCase()]!
+                : int.parse(m.group(1) ?? m.group(2)!);
+        final target = n - 1; // 1=Mon..7=Sun
+        if (hasWeek) {
+          date = weekMonday.add(Duration(days: target - 1));
+        } else {
+          var diff = (target - today.weekday) % 7;
+          if (diff == 0) diff = 7;
+          date = today.add(Duration(days: diff));
+        }
         text = text.replaceFirst(wd, ' ');
+      } else if (hasWeek) {
+        date = weekOffset == 0 ? today : weekMonday;
       }
     }
 

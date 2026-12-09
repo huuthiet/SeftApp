@@ -232,7 +232,10 @@ class _ConfirmDialog extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
+                    // Same height as the confirm button: a shorter one was
+                    // easy to miss (taps just below it did nothing).
                     child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
                       onPressed: () => Navigator.of(context).pop(false),
                       child: Text(cancelLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),

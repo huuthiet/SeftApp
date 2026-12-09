@@ -34,9 +34,14 @@ final noteRepositoryProvider = Provider((ref) => NoteRepository(ref.watch(databa
 
 final tasksProvider = StreamProvider<List<Task>>((ref) => ref.watch(taskRepositoryProvider).watchAll());
 
+/// Cancelled tasks ("Đã huỷ"), newest first. Not part of [tasksProvider].
+final cancelledTasksProvider = StreamProvider<List<Task>>((ref) => ref.watch(taskRepositoryProvider).watchCancelled());
+
 /// A single top-level task (with subtasks) from [tasksProvider].
 final taskByIdProvider = Provider.family<Task?, int>(
-  (ref, id) => ref.watch(tasksProvider).value?.where((t) => t.id == id).firstOrNull,
+  (ref, id) =>
+      ref.watch(tasksProvider).value?.where((t) => t.id == id).firstOrNull ??
+      ref.watch(cancelledTasksProvider).value?.where((t) => t.id == id).firstOrNull,
 );
 
 final notesProvider = StreamProvider<List<Note>>((ref) => ref.watch(noteRepositoryProvider).watchAll());

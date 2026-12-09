@@ -47,6 +47,10 @@ class Tasks extends Table {
 
   /// Length of the time block in the calendar (schema v7); null = 30 min.
   IntColumn get durationMinutes => integer().nullable()();
+
+  /// Set when the task was cancelled (schema v11): kept, out of the active
+  /// lists, shown under "Đã huỷ" and restorable — unlike delete.
+  DateTimeColumn get cancelledAt => dateTime().nullable()();
 }
 
 // ---------------------------------------------------------------------------

@@ -72,13 +72,13 @@ void main() {
     await settle();
     expect(find.text('Bánh mì'), findsOneWidget);
 
-    // Completing a subtask asks first: "Huỷ" changes nothing…
+    // Completing a subtask asks first: "Không" changes nothing…
     Finder subtaskBox(String title) =>
         find.descendant(of: find.ancestor(of: find.text(title), matching: find.byType(Row)).first, matching: find.byType(AppCheckbox));
     await tester.tap(subtaskBox('Trứng'));
     await settle();
     expect(find.text('Hoàn thành việc con?'), findsOneWidget);
-    await tester.tap(find.text('Huỷ'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Không'));
     await settle();
     Future<bool> eggsDone() async => (await tester.runAsync(
           () => (db.select(db.tasks)..where((t) => t.title.equals('Trứng'))).getSingle(),

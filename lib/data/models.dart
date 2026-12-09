@@ -42,6 +42,7 @@ class Task {
     this.subtasks = const [],
     this.createdAt,
     this.durationMinutes,
+    this.cancelledAt,
   });
 
   final int id;
@@ -66,6 +67,11 @@ class Task {
   /// Calendar time-block length; null = 30 minutes.
   final int? durationMinutes;
   int get blockMinutes => durationMinutes ?? 30;
+
+  /// When the task was cancelled ("Đã huỷ"); cancelled tasks are not in
+  /// [tasksProvider], only in `cancelledTasksProvider`.
+  final DateTime? cancelledAt;
+  bool get cancelled => cancelledAt != null;
 
   bool get done => completedAt != null;
   bool get recurring => recurrence != null;

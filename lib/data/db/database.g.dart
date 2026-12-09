@@ -189,6 +189,17 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _cancelledAtMeta = const VerificationMeta(
+    'cancelledAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> cancelledAt = GeneratedColumn<DateTime>(
+    'cancelled_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -207,6 +218,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     createdAt,
     parentId,
     durationMinutes,
+    cancelledAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -327,6 +339,15 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         ),
       );
     }
+    if (data.containsKey('cancelled_at')) {
+      context.handle(
+        _cancelledAtMeta,
+        cancelledAt.isAcceptableOrUnknown(
+          data['cancelled_at']!,
+          _cancelledAtMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -402,6 +423,10 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         DriftSqlType.int,
         data['${effectivePrefix}duration_minutes'],
       ),
+      cancelledAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}cancelled_at'],
+      ),
     );
   }
 
@@ -441,6 +466,10 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
 
   /// Length of the time block in the calendar (schema v7); null = 30 min.
   final int? durationMinutes;
+
+  /// Set when the task was cancelled (schema v11): kept, out of the active
+  /// lists, shown under "Đã huỷ" and restorable — unlike delete.
+  final DateTime? cancelledAt;
   const TaskRow({
     required this.id,
     required this.title,
@@ -458,6 +487,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     required this.createdAt,
     this.parentId,
     this.durationMinutes,
+    this.cancelledAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -498,6 +528,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     if (!nullToAbsent || durationMinutes != null) {
       map['duration_minutes'] = Variable<int>(durationMinutes);
     }
+    if (!nullToAbsent || cancelledAt != null) {
+      map['cancelled_at'] = Variable<DateTime>(cancelledAt);
+    }
     return map;
   }
 
@@ -533,6 +566,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       durationMinutes: durationMinutes == null && nullToAbsent
           ? const Value.absent()
           : Value(durationMinutes),
+      cancelledAt: cancelledAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cancelledAt),
     );
   }
 
@@ -558,6 +594,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       parentId: serializer.fromJson<int?>(json['parentId']),
       durationMinutes: serializer.fromJson<int?>(json['durationMinutes']),
+      cancelledAt: serializer.fromJson<DateTime?>(json['cancelledAt']),
     );
   }
   @override
@@ -580,6 +617,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'parentId': serializer.toJson<int?>(parentId),
       'durationMinutes': serializer.toJson<int?>(durationMinutes),
+      'cancelledAt': serializer.toJson<DateTime?>(cancelledAt),
     };
   }
 
@@ -600,6 +638,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     DateTime? createdAt,
     Value<int?> parentId = const Value.absent(),
     Value<int?> durationMinutes = const Value.absent(),
+    Value<DateTime?> cancelledAt = const Value.absent(),
   }) => TaskRow(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -623,6 +662,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     durationMinutes: durationMinutes.present
         ? durationMinutes.value
         : this.durationMinutes,
+    cancelledAt: cancelledAt.present ? cancelledAt.value : this.cancelledAt,
   );
   TaskRow copyWithCompanion(TasksCompanion data) {
     return TaskRow(
@@ -656,6 +696,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       durationMinutes: data.durationMinutes.present
           ? data.durationMinutes.value
           : this.durationMinutes,
+      cancelledAt: data.cancelledAt.present
+          ? data.cancelledAt.value
+          : this.cancelledAt,
     );
   }
 
@@ -677,7 +720,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           ..write('recurrence: $recurrence, ')
           ..write('createdAt: $createdAt, ')
           ..write('parentId: $parentId, ')
-          ..write('durationMinutes: $durationMinutes')
+          ..write('durationMinutes: $durationMinutes, ')
+          ..write('cancelledAt: $cancelledAt')
           ..write(')'))
         .toString();
   }
@@ -700,6 +744,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     createdAt,
     parentId,
     durationMinutes,
+    cancelledAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -720,7 +765,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           other.recurrence == this.recurrence &&
           other.createdAt == this.createdAt &&
           other.parentId == this.parentId &&
-          other.durationMinutes == this.durationMinutes);
+          other.durationMinutes == this.durationMinutes &&
+          other.cancelledAt == this.cancelledAt);
 }
 
 class TasksCompanion extends UpdateCompanion<TaskRow> {
@@ -740,6 +786,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
   final Value<DateTime> createdAt;
   final Value<int?> parentId;
   final Value<int?> durationMinutes;
+  final Value<DateTime?> cancelledAt;
   const TasksCompanion({
     this.id = const Value.absent(),
     this.title = const Value.absent(),
@@ -757,6 +804,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.createdAt = const Value.absent(),
     this.parentId = const Value.absent(),
     this.durationMinutes = const Value.absent(),
+    this.cancelledAt = const Value.absent(),
   });
   TasksCompanion.insert({
     this.id = const Value.absent(),
@@ -775,6 +823,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.createdAt = const Value.absent(),
     this.parentId = const Value.absent(),
     this.durationMinutes = const Value.absent(),
+    this.cancelledAt = const Value.absent(),
   }) : title = Value(title);
   static Insertable<TaskRow> custom({
     Expression<int>? id,
@@ -793,6 +842,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Expression<DateTime>? createdAt,
     Expression<int>? parentId,
     Expression<int>? durationMinutes,
+    Expression<DateTime>? cancelledAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -811,6 +861,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       if (createdAt != null) 'created_at': createdAt,
       if (parentId != null) 'parent_id': parentId,
       if (durationMinutes != null) 'duration_minutes': durationMinutes,
+      if (cancelledAt != null) 'cancelled_at': cancelledAt,
     });
   }
 
@@ -831,6 +882,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Value<DateTime>? createdAt,
     Value<int?>? parentId,
     Value<int?>? durationMinutes,
+    Value<DateTime?>? cancelledAt,
   }) {
     return TasksCompanion(
       id: id ?? this.id,
@@ -849,6 +901,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       createdAt: createdAt ?? this.createdAt,
       parentId: parentId ?? this.parentId,
       durationMinutes: durationMinutes ?? this.durationMinutes,
+      cancelledAt: cancelledAt ?? this.cancelledAt,
     );
   }
 
@@ -905,6 +958,9 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     if (durationMinutes.present) {
       map['duration_minutes'] = Variable<int>(durationMinutes.value);
     }
+    if (cancelledAt.present) {
+      map['cancelled_at'] = Variable<DateTime>(cancelledAt.value);
+    }
     return map;
   }
 
@@ -926,7 +982,8 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
           ..write('recurrence: $recurrence, ')
           ..write('createdAt: $createdAt, ')
           ..write('parentId: $parentId, ')
-          ..write('durationMinutes: $durationMinutes')
+          ..write('durationMinutes: $durationMinutes, ')
+          ..write('cancelledAt: $cancelledAt')
           ..write(')'))
         .toString();
   }
@@ -11728,6 +11785,7 @@ typedef $$TasksTableCreateCompanionBuilder = TasksCompanion Function({
   Value<DateTime> createdAt,
   Value<int?> parentId,
   Value<int?> durationMinutes,
+  Value<DateTime?> cancelledAt,
 });
 typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
   Value<int> id,
@@ -11746,6 +11804,7 @@ typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
   Value<DateTime> createdAt,
   Value<int?> parentId,
   Value<int?> durationMinutes,
+  Value<DateTime?> cancelledAt,
 });
 
 final class $$TasksTableReferences
@@ -11869,6 +11928,11 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
 
   ColumnFilters<int> get durationMinutes => $composableBuilder(
     column: $table.durationMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get cancelledAt => $composableBuilder(
+    column: $table.cancelledAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12005,6 +12069,11 @@ class $$TasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get cancelledAt => $composableBuilder(
+    column: $table.cancelledAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$TasksTableOrderingComposer get parentId {
     final $$TasksTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -12094,6 +12163,11 @@ class $$TasksTableAnnotationComposer
 
   GeneratedColumn<int> get durationMinutes => $composableBuilder(
     column: $table.durationMinutes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get cancelledAt => $composableBuilder(
+    column: $table.cancelledAt,
     builder: (column) => column,
   );
 
@@ -12190,6 +12264,7 @@ class $$TasksTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int?> parentId = const Value.absent(),
                 Value<int?> durationMinutes = const Value.absent(),
+                Value<DateTime?> cancelledAt = const Value.absent(),
               }) => TasksCompanion(
                 id: id,
                 title: title,
@@ -12207,6 +12282,7 @@ class $$TasksTableTableManager
                 createdAt: createdAt,
                 parentId: parentId,
                 durationMinutes: durationMinutes,
+                cancelledAt: cancelledAt,
               ),
           createCompanionCallback:
               ({
@@ -12226,6 +12302,7 @@ class $$TasksTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int?> parentId = const Value.absent(),
                 Value<int?> durationMinutes = const Value.absent(),
+                Value<DateTime?> cancelledAt = const Value.absent(),
               }) => TasksCompanion.insert(
                 id: id,
                 title: title,
@@ -12243,6 +12320,7 @@ class $$TasksTableTableManager
                 createdAt: createdAt,
                 parentId: parentId,
                 durationMinutes: durationMinutes,
+                cancelledAt: cancelledAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(

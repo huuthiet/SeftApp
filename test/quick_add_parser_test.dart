@@ -21,6 +21,39 @@ void main() {
       expect(r.due, DateTime(2026, 12, 4, 9, 30));
     });
 
+    test('weekday in words (voice input)', () {
+      // Wednesday 2 Dec → next Tuesday is 8 Dec, next Monday 7 Dec.
+      final r = parser.parse('đi bơi thứ ba') as TaskInput;
+      expect(r.title, 'Đi bơi');
+      expect(r.due, DateTime(2026, 12, 8));
+      expect((parser.parse('họp Thứ Hai 9h') as TaskInput).due, DateTime(2026, 12, 7, 9));
+      expect((parser.parse('đá bóng thứ bảy') as TaskInput).due, DateTime(2026, 12, 5));
+      expect((parser.parse('nộp bài thứ tư') as TaskInput).due, DateTime(2026, 12, 9));
+    });
+
+    test('weekday + "tuần sau" = that day of next week', () {
+      // Wednesday 2 Dec → next week is Mon 7 … Sun 13 Dec.
+      final r = parser.parse('họp thứ 3 tuần sau') as TaskInput;
+      expect(r.title, 'Họp');
+      expect(r.due, DateTime(2026, 12, 8));
+      expect((parser.parse('nộp bài T6 tuần sau 9h') as TaskInput).due, DateTime(2026, 12, 11, 9));
+      expect((parser.parse('đi bơi thứ ba tuần tới') as TaskInput).due, DateTime(2026, 12, 8));
+      expect((parser.parse('dọn nhà tuần sau CN') as TaskInput).due, DateTime(2026, 12, 13));
+      final alone = parser.parse('khám răng tuần sau') as TaskInput;
+      expect([alone.title, alone.due], ['Khám răng', DateTime(2026, 12, 7)]);
+    });
+
+    test('tuần này / tuần kia / tuần sau nữa with or without a weekday', () {
+      // Wednesday 2 Dec: this week Mon 30 Nov…, week after next Mon 14 Dec.
+      expect((parser.parse('họp thứ 6 tuần này') as TaskInput).due, DateTime(2026, 12, 4));
+      expect((parser.parse('dọn nhà tuần này') as TaskInput).due, DateTime(2026, 12, 2));
+      final r = parser.parse('họp thứ 3 tuần kia') as TaskInput;
+      expect([r.title, r.due], ['Họp', DateTime(2026, 12, 15)]);
+      expect((parser.parse('khám răng thứ năm tuần sau nữa 8h') as TaskInput).due, DateTime(2026, 12, 17, 8));
+      expect((parser.parse('du lịch tuần kia') as TaskInput).due, DateTime(2026, 12, 14));
+      expect((parser.parse('đá bóng T7 Tuần Tới') as TaskInput).due, DateTime(2026, 12, 12));
+    });
+
     test('afternoon period', () {
       final r = parser.parse('đón con 5h chiều') as TaskInput;
       expect(r.due, DateTime(2026, 12, 2, 17));

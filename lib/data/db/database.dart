@@ -51,11 +51,12 @@ class AppDatabase extends _$AppDatabase {
   /// are moved into it) · v6: `habits.reminder_minutes` · v7: goals,
   /// daily_logs, events, reviews, `tasks.duration_minutes` · v8: focus
   /// sessions + optional modules (health, gym, flashcards, books, shopping,
-  /// vehicles, bill splitting) · v9: Google Calendar sync columns on events.
+  /// vehicles, bill splitting) · v9: Google Calendar sync columns on events ·
+  /// v10: `habits.day_slots` · v11: `tasks.cancelled_at`.
   /// When bumping: dump the schema first (`dart run drift_dev schema dump
   /// lib/data/db/database.dart drift_schemas/`) and add a migration test.
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -111,6 +112,9 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 10) {
             await _addColumnIfMissing(m, habits, habits.daySlots);
+          }
+          if (from < 11) {
+            await _addColumnIfMissing(m, tasks, tasks.cancelledAt);
           }
         },
         beforeOpen: (details) async {

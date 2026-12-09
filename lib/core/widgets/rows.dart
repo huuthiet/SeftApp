@@ -10,12 +10,26 @@ import 'primitives.dart';
 
 /// Figma component "TaskRow". Handles measured tasks (x/y with −/+) too.
 class TaskTile extends StatelessWidget {
-  const TaskTile({super.key, required this.task, this.onToggle, this.onStep, this.onTap, this.trailing});
+  const TaskTile({
+    super.key,
+    required this.task,
+    this.onToggle,
+    this.onStep,
+    this.onTap,
+    this.onLongPress,
+    this.trailing,
+    this.selected,
+  });
 
   final Task task;
   final VoidCallback? onToggle;
   final void Function(int delta)? onStep;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  /// Non-null in multi-select mode: the circle shows the selection (and
+  /// [onToggle] should toggle it) instead of done.
+  final bool? selected;
 
   /// Replaces the priority dot (e.g. a "schedule" button in Inbox).
   final Widget? trailing;
@@ -35,14 +49,22 @@ class TaskTile extends StatelessWidget {
       Priority.none => null,
     };
 
+    final selecting = selected != null;
+    final faded = task.done || task.cancelled;
     return AppCard(
       padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
       onTap: onTap,
+      onLongPress: onLongPress,
+      color: selected == true ? c.primarySoft : null,
+      borderColor: selected == true ? c.primary : null,
       child: Column(
         children: [
           Row(
             children: [
-              AppCheckbox(value: task.done, onChanged: onToggle == null ? null : (_) => onToggle!()),
+              if (task.cancelled && !selecting)
+                Padding(padding: const EdgeInsets.all(4), child: Icon(Icons.block_rounded, size: 24, color: c.textMuted))
+              else
+                AppCheckbox(value: selected ?? task.done, onChanged: onToggle == null ? null : (_) => onToggle!()),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -51,8 +73,8 @@ class TaskTile extends StatelessWidget {
                     Text(
                       task.title,
                       style: AppText.bodyMedium.copyWith(
-                        color: task.done ? c.textMuted : c.text,
-                        decoration: task.done ? TextDecoration.lineThrough : null,
+                        color: faded ? c.textMuted : c.text,
+                        decoration: faded ? TextDecoration.lineThrough : null,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -61,7 +83,11 @@ class TaskTile extends StatelessWidget {
                       runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Icon(task.recurring ? Icons.repeat_rounded : Icons.schedule_rounded, size: 14, color: metaColor),
+                        Icon(
+                          task.cancelled ? Icons.block_rounded : (task.recurring ? Icons.repeat_rounded : Icons.schedule_rounded),
+                          size: 14,
+                          color: metaColor,
+                        ),
                         Text(_meta(now), style: AppText.caption.copyWith(color: metaColor)),
                         if (task.postponedCount >= 2 && !task.done)
                           Text('· dời ${task.postponedCount} lần', style: AppText.caption.copyWith(color: c.warning)),
@@ -78,13 +104,13 @@ class TaskTile extends StatelessWidget {
               ),
               if (trailing != null && !task.done)
                 trailing!
-              else if (m != null && onStep != null && !task.done)
+              else if (m != null && onStep != null && !faded && !selecting)
                 _Stepper(onStep: onStep!)
-              else if (priorityColor != null && !task.done)
+              else if (priorityColor != null && !faded)
                 Container(width: 8, height: 8, decoration: BoxDecoration(color: priorityColor, shape: BoxShape.circle)),
             ],
           ),
-          if (m != null && !task.done) ...[
+          if (m != null && !faded) ...[
             const SizedBox(height: 10),
             Padding(padding: const EdgeInsets.only(left: 4), child: AppProgressBar(value: m.progress)),
           ],
@@ -94,6 +120,8 @@ class TaskTile extends StatelessWidget {
   }
 
   String _meta(DateTime now) {
+    final cancelled = task.cancelledAt;
+    if (cancelled != null) return 'Đã huỷ · ${formatDue(cancelled, hasTime: true)}';
     final done = task.completedAt;
     if (done != null) return 'Đã xong · ${formatTime(done)}';
     final parts = <String>[];

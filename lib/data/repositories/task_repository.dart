@@ -28,8 +28,16 @@ class TaskRepository {
 
   // ------------------------------------------------------------------ reads
 
-  /// Top-level tasks with their subtasks attached.
-  Stream<List<Task>> watchAll() {
+  /// Top-level tasks with their subtasks attached. Cancelled tasks are left
+  /// out (see [watchCancelled]).
+  Stream<List<Task>> watchAll() => _watchTopLevel(cancelled: false);
+
+  /// Cancelled top-level tasks, most recently cancelled first.
+  Stream<List<Task>> watchCancelled() => _watchTopLevel(cancelled: true).map(
+        (list) => list..sort((a, b) => b.cancelledAt!.compareTo(a.cancelledAt!)),
+      );
+
+  Stream<List<Task>> _watchTopLevel({required bool cancelled}) {
     final q = _db.select(_t)
       ..orderBy([
         (t) => OrderingTerm(expression: t.due, nulls: NullsOrder.last),
@@ -45,7 +53,8 @@ class TaskRepository {
       }
       return [
         for (final r in rows)
-          if (r.parentId == null) _toTask(r, subtasks: children[r.id] ?? const []),
+          if (r.parentId == null && (r.cancelledAt != null) == cancelled)
+            _toTask(r, subtasks: children[r.id] ?? const []),
       ];
     });
   }
@@ -179,6 +188,63 @@ class TaskRepository {
         );
       });
 
+  /// Completes several tasks at once (multi-select). Already-done ones are
+  /// skipped. Returns the results in order, for [undoCompleteAll].
+  Future<List<(int, CompletionResult)>> completeAll(Iterable<int> ids) => _db.transaction(() async {
+        final out = <(int, CompletionResult)>[];
+        for (final id in ids) {
+          final row = await _row(id);
+          if (row == null || row.completedAt != null) continue;
+          out.add((id, await toggleDone(id)));
+        }
+        return out;
+      });
+
+  Future<void> undoCompleteAll(List<(int, CompletionResult)> results) => _db.transaction(() async {
+        for (final (id, res) in results) {
+          await undoComplete(id, res);
+        }
+      });
+
+  // ----------------------------------------------------------------- cancel
+
+  /// Cancels a task: it leaves the active lists (and reminders) but is kept
+  /// under "Đã huỷ" so it can be restored with [uncancel]. A cancelled
+  /// recurring task does not spawn a next occurrence.
+  Future<void> cancel(int id) => _write(id, TasksCompanion(cancelledAt: Value(DateTime.now())));
+
+  Future<void> cancelAll(Iterable<int> ids) => _db.transaction(() async {
+        final now = DateTime.now();
+        for (final id in ids) {
+          await _write(id, TasksCompanion(cancelledAt: Value(now)));
+        }
+      });
+
+  /// Brings a cancelled task back. An old due date is moved to today so it
+  /// does not reappear as overdue.
+  Future<void> uncancel(int id) => _db.transaction(() async {
+        final row = await _row(id);
+        if (row == null) return;
+        final t0 = today();
+        final due = row.due;
+        await _write(
+          id,
+          TasksCompanion(
+            cancelledAt: const Value(null),
+            due: due != null && row.completedAt == null && due.isBefore(t0)
+                ? Value(row.hasTime ? DateTime(t0.year, t0.month, t0.day, due.hour, due.minute) : t0)
+                : const Value.absent(),
+          ),
+        );
+      });
+
+  /// Undo for [cancel]: clears the flag without touching the due date.
+  Future<void> undoCancel(Iterable<int> ids) => _db.transaction(() async {
+        for (final id in ids) {
+          await _write(id, const TasksCompanion(cancelledAt: Value(null)));
+        }
+      });
+
   // --------------------------------------------------------------- schedule
 
   /// Moves [id] to [day]. Keeps the time of day for timed tasks. Counts as a
@@ -210,7 +276,8 @@ class TaskRepository {
   Future<int> rollOverdue({DateTime? now}) => _db.transaction(() async {
         final t0 = dayOf(now ?? DateTime.now());
         final rows = await (_db.select(_t)
-              ..where((t) => t.completedAt.isNull() & t.parentId.isNull() & t.due.isSmallerThanValue(t0)))
+              ..where((t) =>
+                  t.completedAt.isNull() & t.cancelledAt.isNull() & t.parentId.isNull() & t.due.isSmallerThanValue(t0)))
             .get();
         for (final r in rows) {
           final d = r.due!;
@@ -268,5 +335,6 @@ class TaskRepository {
         subtasks: subtasks,
         createdAt: r.createdAt,
         durationMinutes: r.durationMinutes,
+        cancelledAt: r.cancelledAt,
       );
 }
