@@ -19,6 +19,65 @@ import '../../data/repositories/phase3_repository.dart';
 final _groupsProvider = StreamProvider<List<SplitGroupRow>>((ref) => ref.watch(splitRepositoryProvider).watchGroups());
 final _expensesProvider = StreamProvider.family<List<SplitExpense>, int>((ref, id) => ref.watch(splitRepositoryProvider).watchExpenses(id));
 
+/// Splits "An, Bình; Chi" into names (comma, semicolon or newline).
+List<String> _names(String text) => text.split(RegExp(r'[,;\n]')).map((n) => n.trim()).where((n) => n.isNotEmpty).toList();
+
+/// Rename the group, add people, remove people who are in no expense yet
+/// (bug video _9: after creating a group there was no way to add anyone).
+Future<void> editSplitGroup(BuildContext context, WidgetRef ref, SplitGroupRow g, List<SplitExpense> exps) async {
+  final name = TextEditingController(text: g.name);
+  final add = TextEditingController();
+  final members = [...g.members];
+  final used = {for (final e in exps) ...[e.payer, ...e.participants]};
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) {
+        final c = context.colors;
+        return AlertDialog(
+          title: const Text('Sửa nhóm'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              TextField(controller: name, decoration: const InputDecoration(labelText: 'Tên nhóm')),
+              const SizedBox(height: 14),
+              Text('Thành viên · ${members.length} người', style: AppText.label.copyWith(color: c.textMuted)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final m in members)
+                  InputChip(
+                    label: Text(m),
+                    onDeleted: m == SplitRepository.me || used.contains(m) ? null : () => setState(() => members.remove(m)),
+                  ),
+              ]),
+              const SizedBox(height: 10),
+              TextField(
+                controller: add,
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(labelText: 'Thêm người', hintText: 'An, Bình'),
+                onSubmitted: (_) => Navigator.pop(context, true),
+              ),
+              const SizedBox(height: 6),
+              Text('Người đã có trong một khoản chi thì không bỏ được.', style: AppText.caption.copyWith(color: c.textMuted)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Không')),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(88, 44)),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Lưu'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  if (ok != true) return;
+  final next = [...members, ..._names(add.text).where((n) => !members.contains(n))];
+  await ref.read(splitRepositoryProvider).updateGroup(g.id, name: name.text.trim().isEmpty ? g.name : name.text, members: next);
+}
+
 /// Groups for splitting bills ("Đà Lạt 12/2026", "Nhà trọ").
 class SplitScreen extends ConsumerWidget {
   const SplitScreen({super.key});
@@ -43,7 +102,7 @@ class SplitScreen extends ConsumerWidget {
       ),
     );
     if (ok != true || name.text.trim().isEmpty) return;
-    final id = await ref.read(splitRepositoryProvider).addGroup(name.text, members.text.split(','));
+    final id = await ref.read(splitRepositoryProvider).addGroup(name.text, _names(members.text));
     if (context.mounted) context.push('/m/split/$id');
   }
 
@@ -135,7 +194,9 @@ class SplitGroupScreen extends ConsumerWidget {
             tooltip: 'Thêm',
             onSelected: (v) async {
               final fb = ActionFeedback.of(context);
-              if (v == 'archive') {
+              if (v == 'edit') {
+                await editSplitGroup(context, ref, g, exps);
+              } else if (v == 'archive') {
                 if (!g.archived &&
                     !await fb.confirm(
                       title: 'Lưu trữ nhóm?',
@@ -162,6 +223,7 @@ class SplitGroupScreen extends ConsumerWidget {
               }
             },
             itemBuilder: (_) => [
+              const PopupMenuItem(value: 'edit', child: Text('Sửa nhóm / thêm người')),
               PopupMenuItem(value: 'archive', child: Text(g.archived ? 'Mở lại nhóm' : 'Lưu trữ nhóm')),
               const PopupMenuItem(value: 'delete', child: Text('Xoá nhóm')),
             ],
@@ -196,6 +258,14 @@ class SplitGroupScreen extends ConsumerWidget {
                     value: _BalanceText(amount: balances[m] ?? 0),
                   ),
                 ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => editSplitGroup(context, ref, g, exps),
+                  icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+                  label: Text('Thêm người · ${g.members.length} người (gồm Tôi)'),
+                ),
+              ),
             ]),
           ),
           const SizedBox(height: 16),
@@ -293,7 +363,43 @@ class _ExpenseSheetState extends ConsumerState<_ExpenseSheet> {
   final _title = TextEditingController();
   final _amount = TextEditingController();
   late String _payer = SplitRepository.me;
-  late final Set<String> _who = {...widget.group.members};
+  late final List<String> _members = [...widget.group.members];
+  late final Set<String> _who = {..._members};
+
+  /// Adds people to the group right from the sheet (and to this split).
+  Future<void> _addPeople() async {
+    final ctl = TextEditingController();
+    final text = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Thêm người vào nhóm'),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (v) => Navigator.pop(context, v),
+          decoration: const InputDecoration(hintText: 'An, Bình'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Không')),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(88, 44)),
+            onPressed: () => Navigator.pop(context, ctl.text),
+            child: const Text('Thêm'),
+          ),
+        ],
+      ),
+    );
+    final names = _names(text ?? '').where((n) => !_members.contains(n)).toList();
+    if (names.isEmpty) return;
+    await ref.read(splitRepositoryProvider).updateGroup(widget.group.id, name: widget.group.name, members: [..._members, ...names]);
+    if (mounted) {
+      setState(() {
+        _members.addAll(names);
+        _who.addAll(names);
+      });
+    }
+  }
   bool _recordMine = true;
 
   int get _value => parseMoney(_amount.text);
@@ -304,7 +410,7 @@ class _ExpenseSheetState extends ConsumerState<_ExpenseSheet> {
           title: _title.text.trim().isEmpty ? 'Chi chung' : _title.text,
           amount: _value,
           payer: _payer,
-          participants: [for (final m in widget.group.members) if (_who.contains(m)) m],
+          participants: [for (final m in _members) if (_who.contains(m)) m],
           day: today(),
           recordMyShare: _recordMine,
         );
@@ -314,7 +420,7 @@ class _ExpenseSheetState extends ConsumerState<_ExpenseSheet> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final members = widget.group.members;
+    final members = _members;
     final share = _who.isEmpty ? 0 : Splitter.shares(_value, [for (final m in members) if (_who.contains(m)) m])[SplitRepository.me] ?? 0;
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
@@ -343,6 +449,12 @@ class _ExpenseSheetState extends ConsumerState<_ExpenseSheet> {
                 avatar: Icon(_who.contains(m) ? Icons.check_rounded : Icons.add_rounded, size: 16, color: _who.contains(m) ? context.colors.primary : context.colors.textMuted),
                 onTap: () => setState(() => _who.contains(m) ? _who.remove(m) : _who.add(m)),
               ),
+            ChoicePill(
+              label: 'Thêm người',
+              selected: false,
+              avatar: Icon(Icons.person_add_alt_1_outlined, size: 16, color: context.colors.primary),
+              onTap: _addPeople,
+            ),
           ]),
           if (_who.contains(SplitRepository.me))
             SwitchListTile(
@@ -353,7 +465,11 @@ class _ExpenseSheetState extends ConsumerState<_ExpenseSheet> {
               onChanged: (v) => setState(() => _recordMine = v),
             ),
           const SizedBox(height: 12),
-          FilledButton(onPressed: _value <= 0 || _who.isEmpty ? null : _save, child: const Text('Lưu')),
+          FilledButton(
+            onPressed: _value <= 0 || _who.isEmpty ? null : _save,
+            // Say why it is disabled instead of a grey "Lưu".
+            child: Text(_value <= 0 ? 'Nhập số tiền để lưu' : (_who.isEmpty ? 'Chọn người chia' : 'Lưu')),
+          ),
         ]),
       ),
     );

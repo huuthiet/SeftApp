@@ -127,7 +127,7 @@ void main() {
     // ---- finance
     appRouter.go('/finance');
     await settle();
-    final sw = find.byType(MonthSwitcher);
+    final sw = find.byType(PeriodSwitcher);
     await rec('month prev', () => tester.tap(find.descendant(of: sw, matching: find.byIcon(Icons.chevron_left_rounded))));
     await rec('month next', () => tester.tap(find.descendant(of: sw, matching: find.byIcon(Icons.chevron_right_rounded))));
     appRouter.push('/finance/categories');

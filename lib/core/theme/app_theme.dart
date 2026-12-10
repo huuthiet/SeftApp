@@ -95,6 +95,12 @@ abstract final class AppTheme {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
         ),
       ),
+      // The snackbar sits on the inverse surface (light in dark mode): its
+      // action ("Xem", "Hoàn tác") was a pale purple, hard to read on it.
+      snackBarTheme: SnackBarThemeData(
+        actionTextColor: brightness == Brightness.dark ? Colors.black : Colors.white,
+        contentTextStyle: AppText.body.copyWith(color: brightness == Brightness.dark ? Colors.black87 : Colors.white),
+      ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: c.text,

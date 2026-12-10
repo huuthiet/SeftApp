@@ -47,8 +47,9 @@ class FinanceRepository {
           .watch()
           .map((rows) => rows.map(_toCategory).toList());
 
-  /// Transactions, newest first. [month] limits to that calendar month.
-  Stream<List<Txn>> watchTxns({DateTime? month, int? limit, int? categoryId}) {
+  /// Transactions, newest first. [month] limits to that calendar month,
+  /// [from]/[to] to a range [from, to).
+  Stream<List<Txn>> watchTxns({DateTime? month, DateTime? from, DateTime? to, int? limit, int? categoryId}) {
     final a = _db.accounts, c = _db.categories;
     final q = _db.select(_t).join([
       innerJoin(a, a.id.equalsExp(_t.accountId)),
@@ -59,8 +60,9 @@ class FinanceRepository {
     if (month != null) {
       and(_t.at.isBiggerOrEqualValue(startOfMonth(month)) & _t.at.isSmallerThanValue(startOfNextMonth(month)));
     }
+    if (from != null) and(_t.at.isBiggerOrEqualValue(from));
+    if (to != null) and(_t.at.isSmallerThanValue(to));
     if (categoryId != null) and(_t.categoryId.equals(categoryId));
-    if (where != null) q.where(where!);
     // Only the outgoing leg of a transfer is listed; the incoming leg is
     // folded into it ("Ngân hàng → Tiền mặt").
     final notIncomingLeg = _t.transferId.isNull() | _t.amount.isSmallerThanValue(0);

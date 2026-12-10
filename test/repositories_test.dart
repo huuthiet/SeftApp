@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seft_app/core/utils/dates.dart';
 import 'package:seft_app/data/db/database.dart';
+import 'package:seft_app/data/finance_period.dart';
 import 'package:seft_app/data/models.dart';
 import 'package:seft_app/data/repositories/finance_repository.dart';
 import 'package:seft_app/data/repositories/habit_repository.dart';
@@ -319,6 +320,25 @@ void main() {
   group('FinanceRepository', () {
     late FinanceRepository repo;
     setUp(() => repo = FinanceRepository(db));
+
+    test('totals and lists for a year, several months and everything (video _11)', () async {
+      await repo.addTxn(amount: -100000, note: 'a', at: DateTime(2025, 12, 20));
+      await repo.addTxn(amount: -200000, note: 'b', at: DateTime(2026, 3, 5));
+      await repo.addTxn(amount: -300000, note: 'c', at: DateTime(2026, 6, 30, 23));
+      await repo.addTxn(amount: 5000000, note: 'lương', at: DateTime(2026, 7, 1));
+
+      Future<(int, int)> sum(FinancePeriod p) async {
+        final s = await repo.watchSummaryBetween(p.from, p.to).first;
+        return (s.income, s.expense);
+      }
+
+      expect(await sum(FinancePeriod.year(2026)), (5000000, -500000));
+      expect(await sum(FinancePeriod.months(DateTime(2026, 3), DateTime(2026, 6))), (0, -500000));
+      expect(await sum(FinancePeriod.all), (5000000, -600000));
+      final p = FinancePeriod.months(DateTime(2025, 12), DateTime(2026, 3));
+      final txns = await repo.watchTxns(from: p.from, to: p.to).first;
+      expect(txns.map((t) => t.note), ['b', 'a']);
+    });
 
     test('addTxn updates account balance and month summary', () async {
       await repo.addTxn(amount: -45000, note: 'ăn trưa');

@@ -97,9 +97,10 @@ class DeckScreen extends ConsumerWidget {
   const DeckScreen({super.key, required this.id});
   final int id;
 
-  Future<void> _edit(BuildContext context, WidgetRef ref, [CardRow? card]) async {
-    final front = TextEditingController(text: card?.front);
-    final back = TextEditingController(text: card?.back);
+  /// [draft] reopens an unfinished card with what was typed.
+  Future<void> _edit(BuildContext context, WidgetRef ref, [CardRow? card, (String, String)? draft]) async {
+    final front = TextEditingController(text: draft?.$1 ?? card?.front);
+    final back = TextEditingController(text: draft?.$2 ?? card?.back);
     final repo = ref.read(flashcardRepositoryProvider);
     final ok = await showModalBottomSheet<bool>(
       context: context,
@@ -110,9 +111,25 @@ class DeckScreen extends ConsumerWidget {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(card == null ? 'Thẻ mới' : 'Sửa thẻ', style: AppText.title.copyWith(color: context.colors.text)),
           const SizedBox(height: 10),
-          TextField(controller: front, autofocus: true, maxLines: null, decoration: const InputDecoration(labelText: 'Mặt trước (câu hỏi)')),
+          // Enter moves on / saves: with a multi-line keyboard there was no
+          // way to finish (bug video _7).
+          TextField(
+            controller: front,
+            autofocus: true,
+            minLines: 1,
+            maxLines: 4,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(labelText: 'Mặt trước (câu hỏi)'),
+          ),
           const SizedBox(height: 8),
-          TextField(controller: back, maxLines: null, decoration: const InputDecoration(labelText: 'Mặt sau (đáp án)')),
+          TextField(
+            controller: back,
+            minLines: 1,
+            maxLines: 4,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => Navigator.pop(context, true),
+            decoration: const InputDecoration(labelText: 'Mặt sau (đáp án)'),
+          ),
           const SizedBox(height: 14),
           Row(children: [
             if (card != null)
@@ -128,15 +145,48 @@ class DeckScreen extends ConsumerWidget {
                 child: const Text('Xoá'),
               ),
             const Spacer(),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(card == null ? 'Thêm' : 'Lưu')),
+            // The theme's minimumSize is full width (Size.fromHeight): inside
+            // a Row that is an infinite width and the button was not drawn.
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(120, 50)),
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(card == null ? 'Thêm' : 'Lưu'),
+            ),
           ]),
         ]),
       ),
     );
-    if (ok != true || front.text.trim().isEmpty || back.text.trim().isEmpty) return;
+    if (ok == false) return; // deleted
+    final filled = front.text.trim().isNotEmpty && back.text.trim().isNotEmpty;
+    if (!filled) {
+      // Dismissed (or "Thêm") with something typed but incomplete: say so and
+      // let the user go back to it instead of silently losing it.
+      final typed = front.text.trim().isNotEmpty || back.text.trim().isNotEmpty;
+      if (typed && context.mounted && (card == null || ok == true)) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+            content: Text(front.text.trim().isEmpty ? 'Thẻ chưa có câu hỏi, chưa lưu' : 'Thẻ chưa có đáp án, chưa lưu'),
+            action: SnackBarAction(
+              label: 'Viết tiếp',
+              onPressed: () => _edit(context, ref, card, (front.text, back.text)),
+            ),
+          ));
+      }
+      return;
+    }
+    // Both sides filled: a tap outside the sheet saves too (bug video _7:
+    // the card was lost).
     if (card == null) {
       await repo.addCard(id, front.text, back.text);
-      if (context.mounted) await _edit(context, ref); // keep adding
+      if (!context.mounted) return;
+      if (ok == true) {
+        await _edit(context, ref); // "Thêm": keep adding
+      } else {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text('Đã lưu thẻ "${front.text.trim()}"')));
+      }
     } else {
       await repo.editCard(card.id, front.text, back.text);
     }

@@ -355,7 +355,7 @@ class JournalEditScreen extends ConsumerStatefulWidget {
   ConsumerState<JournalEditScreen> createState() => _JournalEditScreenState();
 }
 
-class _JournalEditScreenState extends ConsumerState<JournalEditScreen> {
+class _JournalEditScreenState extends ConsumerState<JournalEditScreen> with WidgetsBindingObserver {
   final _grateful = TextEditingController();
   final _wentWell = TextEditingController();
   final _improve = TextEditingController();
@@ -365,9 +365,14 @@ class _JournalEditScreenState extends ConsumerState<JournalEditScreen> {
   bool _loaded = false;
   bool _dirty = false;
 
+  /// Shown under the fields: "Đang lưu…" / "Đã lưu lúc 15:35" — a fixed
+  /// "Tự động lưu" never said whether it had saved (bug video _8).
+  DateTime? _savedAt;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _repo = ref.read(journalRepositoryProvider);
     _repo.byDay(widget.day).then((l) {
       if (!mounted) return;
@@ -379,10 +384,21 @@ class _JournalEditScreenState extends ConsumerState<JournalEditScreen> {
     });
   }
 
+  /// Leaving the app (or killing it from the switcher) right after typing
+  /// must not lose the last words waiting for the debounce.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && _dirty) {
+      _debounce?.cancel();
+      _save();
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _debounce?.cancel();
-    if (_dirty) _save();
+    if (_dirty) _save(notify: false);
     for (final c in [_grateful, _wentWell, _improve, _journal]) {
       c.dispose();
     }
@@ -390,15 +406,23 @@ class _JournalEditScreenState extends ConsumerState<JournalEditScreen> {
   }
 
   void _changed(String _) {
-    _dirty = true;
+    if (!_dirty) setState(() => _dirty = true);
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 700), _save);
   }
 
-  Future<void> _save() {
+  Future<void> _save({bool notify = true}) async {
     _dirty = false;
-    return _repo.saveJournal(widget.day,
+    await _repo.saveJournal(widget.day,
         grateful: _grateful.text, wentWell: _wentWell.text, improve: _improve.text, journal: _journal.text);
+    if (notify && mounted) setState(() => _savedAt = DateTime.now());
+  }
+
+  /// "Xong": hide the keyboard and save now.
+  void _done() {
+    FocusScope.of(context).unfocus();
+    _debounce?.cancel();
+    if (_dirty) _save();
   }
 
   @override
@@ -422,11 +446,22 @@ class _JournalEditScreenState extends ConsumerState<JournalEditScreen> {
           ]),
         );
 
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final status = _dirty
+        ? 'Đang lưu…'
+        : _savedAt != null
+            ? 'Đã lưu lúc ${formatTime(_savedAt!)}'
+            : 'Tự động lưu khi bạn gõ';
     return Scaffold(
-      appBar: AppBar(title: Text(formatDayWithDate(day))),
+      appBar: AppBar(
+        title: Text(formatDayWithDate(day)),
+        // The multi-line keyboard has no "done" key: this closes it.
+        actions: [if (typing) TextButton(onPressed: _done, child: const Text('Xong'))],
+      ),
       body: !_loaded
           ? const SizedBox.shrink()
           : ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
               children: [
                 AppCard(child: MoodEnergyPicker(day: day, log: log)),
@@ -435,7 +470,11 @@ class _JournalEditScreenState extends ConsumerState<JournalEditScreen> {
                 field('Điều mình làm tốt', 'Hôm nay mình đã…', _wentWell),
                 field('Điều cần cải thiện', 'Lần sau mình sẽ…', _improve),
                 field('Ghi thêm', 'Bất cứ điều gì…', _journal, lines: 4),
-                Text('Tự động lưu', textAlign: TextAlign.center, style: AppText.caption.copyWith(color: c.textMuted)),
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(_dirty ? Icons.sync_rounded : Icons.cloud_done_outlined, size: 14, color: c.textMuted),
+                  const SizedBox(width: 6),
+                  Text(status, style: AppText.caption.copyWith(color: c.textMuted)),
+                ]),
               ],
             ),
     );

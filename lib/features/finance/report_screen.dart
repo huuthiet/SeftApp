@@ -20,24 +20,23 @@ class ReportScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
-    final month = ref.watch(selectedMonthProvider);
+    final period = ref.watch(selectedPeriodProvider);
     final s = ref.watch(selectedSummaryProvider).value ?? const MonthSummary(income: 0, expense: 0);
     final p = ref.watch(selectedPrevSummaryProvider).value ?? const MonthSummary(income: 0, expense: 0);
     final spend = ref.watch(selectedCategoryTotalsProvider(false)).value ?? const <CategoryTotal>[];
     final earn = ref.watch(selectedCategoryTotalsProvider(true)).value ?? const <CategoryTotal>[];
-    final notifier = ref.read(selectedMonthProvider.notifier);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Báo cáo')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
-          Center(child: MonthSwitcher(month: month, onPrevious: notifier.previous, onNext: notifier.next)),
+          const Center(child: PeriodSwitcher()),
           const SizedBox(height: 16),
           Row(children: [
-            Expanded(child: _Figure(label: 'Thu', value: s.income, previous: p.income, color: c.success, upIsGood: true)),
+            Expanded(child: _Figure(label: 'Thu', value: s.income, previous: p.income, color: c.success, upIsGood: true, than: period.previousLabel)),
             const SizedBox(width: 10),
-            Expanded(child: _Figure(label: 'Chi', value: -s.expense, previous: -p.expense, color: c.text)),
+            Expanded(child: _Figure(label: 'Chi', value: -s.expense, previous: -p.expense, color: c.text, than: period.previousLabel)),
           ]),
           const SizedBox(height: 10),
           AppCard(
@@ -50,14 +49,14 @@ class ReportScreen extends ConsumerWidget {
           SectionHeader(title: 'Chi theo danh mục', count: spend.isEmpty ? null : '${spend.length}'),
           _Breakdown(
             totals: spend,
-            empty: 'Chưa có khoản chi nào trong tháng',
+            empty: 'Chưa có khoản chi nào ${period.inSentence()}',
             onTap: (t) => context.push('/finance/transactions${t.categoryId == null ? '' : '?category=${t.categoryId}'}'),
           ),
           const SizedBox(height: 20),
           SectionHeader(title: 'Thu theo danh mục', count: earn.isEmpty ? null : '${earn.length}'),
           _Breakdown(
             totals: earn,
-            empty: 'Chưa có khoản thu nào trong tháng',
+            empty: 'Chưa có khoản thu nào ${period.inSentence()}',
             onTap: (t) => context.push('/finance/transactions${t.categoryId == null ? '' : '?category=${t.categoryId}'}'),
           ),
           const SizedBox(height: 12),
@@ -69,7 +68,15 @@ class ReportScreen extends ConsumerWidget {
 }
 
 class _Figure extends StatelessWidget {
-  const _Figure({required this.label, required this.value, required this.previous, required this.color, this.upIsGood = false});
+  const _Figure({
+    required this.label,
+    required this.value,
+    required this.previous,
+    required this.color,
+    this.upIsGood = false,
+    this.than,
+  });
+  final String? than;
   final String label;
   final int value;
   final int previous;
@@ -85,7 +92,7 @@ class _Figure extends StatelessWidget {
         const SizedBox(height: 2),
         FittedBox(child: Text(formatVnd(value), style: AppText.number.copyWith(color: color))),
         const SizedBox(height: 4),
-        DeltaText(current: value, previous: previous, upIsGood: upIsGood),
+        DeltaText(current: value, previous: previous, upIsGood: upIsGood, previousLabel: than),
       ]),
     );
   }
@@ -132,8 +139,7 @@ class TransactionsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
-    final month = ref.watch(selectedMonthProvider);
-    final notifier = ref.read(selectedMonthProvider.notifier);
+    final period = ref.watch(selectedPeriodProvider);
     final all = ref.watch(selectedTxnsProvider).value ?? const <Txn>[];
     final txns = categoryId == null ? all : all.where((t) => t.categoryId == categoryId).toList();
     final catName = categoryId == null
@@ -150,12 +156,14 @@ class TransactionsScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
-          Center(child: MonthSwitcher(month: month, onPrevious: notifier.previous, onNext: notifier.next)),
+          const Center(child: PeriodSwitcher()),
           const SizedBox(height: 12),
           if (txns.isEmpty)
             EmptyState(
               icon: Icons.receipt_long_outlined,
-              title: catName == null ? 'Tháng này chưa có giao dịch' : 'Không có giao dịch "$catName" trong tháng',
+              title: catName == null
+                  ? 'Không có giao dịch ${period.inSentence()}'
+                  : 'Không có giao dịch "$catName" ${period.inSentence()}',
               message: 'Ghi nhanh bằng nút + (vd: "-45k ăn trưa") hoặc thêm chi tiết ở đây.',
               actionLabel: 'Thêm giao dịch',
               onAction: () => context.push('/txn/new'),

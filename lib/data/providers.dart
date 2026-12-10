@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/utils/dates.dart';
 import 'db/database.dart';
+import 'finance_period.dart';
 import 'goals.dart';
 import 'insights.dart';
 import 'models.dart';
@@ -80,17 +81,19 @@ final spentTodayProvider = StreamProvider<int>((ref) => ref.watch(financeReposit
 
 // ------------------------------------------------------------ by month
 
-/// Month shown on the finance screens (first day of the month).
-class SelectedMonth extends Notifier<DateTime> {
+/// Period shown on the finance screens: a month (default: this one), a
+/// range of months, a year or everything.
+class SelectedPeriod extends Notifier<FinancePeriod> {
   @override
-  DateTime build() => startOfMonth(DateTime.now());
+  FinancePeriod build() => FinancePeriod.thisMonth();
 
-  void set(DateTime month) => state = startOfMonth(month);
-  void previous() => state = DateTime(state.year, state.month - 1);
-  void next() => state = DateTime(state.year, state.month + 1);
+  void set(FinancePeriod p) => state = p;
+  void setMonth(DateTime month) => state = FinancePeriod.month(month);
+  void previous() => state = state.previous ?? state;
+  void next() => state = state.next ?? state;
 }
 
-final selectedMonthProvider = NotifierProvider<SelectedMonth, DateTime>(SelectedMonth.new);
+final selectedPeriodProvider = NotifierProvider<SelectedPeriod, FinancePeriod>(SelectedPeriod.new);
 
 /// Keys are the first day of a month.
 final monthSummaryProvider =
@@ -107,28 +110,39 @@ final categoryTotalsProvider = StreamProvider.family<List<CategoryTotal>, (DateT
   (ref, key) => ref.watch(financeRepositoryProvider).watchCategoryTotals(key.$1, income: key.$2),
 );
 
-/// Same data for the month picked in [selectedMonthProvider]. Changing the
-/// month re-runs the *same* provider, which keeps showing the previous
-/// month's numbers until the new ones arrive — a family keyed by month
-/// starts empty for each new month (a flash of "0đ").
-final selectedSummaryProvider = StreamProvider<MonthSummary>(
-  (ref) => ref.watch(financeRepositoryProvider).watchMonthSummary(ref.watch(selectedMonthProvider)),
-);
-final selectedPrevSummaryProvider = StreamProvider<MonthSummary>((ref) {
-  final m = ref.watch(selectedMonthProvider);
-  return ref.watch(financeRepositoryProvider).watchMonthSummary(DateTime(m.year, m.month - 1));
+/// Same data for the period picked in [selectedPeriodProvider]. Changing it
+/// re-runs the *same* provider, which keeps showing the previous numbers
+/// until the new ones arrive — a family keyed by period starts empty for
+/// each new one (a flash of "0đ").
+final selectedSummaryProvider = StreamProvider<MonthSummary>((ref) {
+  final p = ref.watch(selectedPeriodProvider);
+  return ref.watch(financeRepositoryProvider).watchSummaryBetween(p.from, p.to);
 });
-final selectedBudgetsProvider = StreamProvider<List<Budget>>(
-  (ref) => ref.watch(financeRepositoryProvider).watchBudgets(ref.watch(selectedMonthProvider)),
-);
-final selectedTxnsProvider = StreamProvider<List<Txn>>(
-  (ref) => ref.watch(financeRepositoryProvider).watchTxns(month: ref.watch(selectedMonthProvider)),
-);
 
-/// income? → totals per category for the selected month, largest first.
-final selectedCategoryTotalsProvider = StreamProvider.family<List<CategoryTotal>, bool>(
-  (ref, income) => ref.watch(financeRepositoryProvider).watchCategoryTotals(ref.watch(selectedMonthProvider), income: income),
-);
+/// The same length right before (for "vs last period"); zero for "Tất cả".
+final selectedPrevSummaryProvider = StreamProvider<MonthSummary>((ref) {
+  final prev = ref.watch(selectedPeriodProvider).previous;
+  if (prev == null) return Stream.value(const MonthSummary(income: 0, expense: 0));
+  return ref.watch(financeRepositoryProvider).watchSummaryBetween(prev.from, prev.to);
+});
+
+/// Budgets are monthly: only for a single month (empty otherwise).
+final selectedBudgetsProvider = StreamProvider<List<Budget>>((ref) {
+  final p = ref.watch(selectedPeriodProvider);
+  if (!p.isMonth) return Stream.value(const <Budget>[]);
+  return ref.watch(financeRepositoryProvider).watchBudgets(p.from);
+});
+
+final selectedTxnsProvider = StreamProvider<List<Txn>>((ref) {
+  final p = ref.watch(selectedPeriodProvider);
+  return ref.watch(financeRepositoryProvider).watchTxns(from: p.from, to: p.to);
+});
+
+/// income? → totals per category for the selected period, largest first.
+final selectedCategoryTotalsProvider = StreamProvider.family<List<CategoryTotal>, bool>((ref, income) {
+  final p = ref.watch(selectedPeriodProvider);
+  return ref.watch(financeRepositoryProvider).watchCategoryTotalsBetween(p.from, p.to, income: income);
+});
 
 // ------------------------------------------------------------ phase 2
 

@@ -232,7 +232,11 @@ class _MonthGrid extends StatelessWidget {
                               borderRadius: BorderRadius.circular(10),
                               border: d == t ? Border.all(color: c.primary, width: 1.5) : null,
                             ),
-                            child: Column(
+                            // Large text + event dots can exceed the fixed cell
+                            // height: shrink to fit instead of overflowing.
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Text(
@@ -256,6 +260,7 @@ class _MonthGrid extends StatelessWidget {
                                   ],
                                 ),
                               ],
+                            ),
                             ),
                           ),
                         ),
